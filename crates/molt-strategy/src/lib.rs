@@ -74,6 +74,15 @@ pub enum Tier {
     Compatibility,
 }
 
+impl std::fmt::Display for Tier {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Runtime => "runtime",
+            Self::Compatibility => "compatibility",
+        })
+    }
+}
+
 /// When a tool is needed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]

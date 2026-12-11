@@ -303,7 +303,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "molt-detect",
+ "molt-pack",
  "molt-pe",
+ "molt-strategy",
  "molt-testkit",
  "serde",
  "serde_json",

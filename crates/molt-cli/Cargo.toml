@@ -14,6 +14,9 @@ path = "src/main.rs"
 
 [dependencies]
 molt-pe.workspace = true
+molt-detect.workspace = true
+molt-strategy.workspace = true
+molt-pack.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 serde.workspace = true

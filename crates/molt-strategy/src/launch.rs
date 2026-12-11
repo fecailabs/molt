@@ -51,7 +51,8 @@ impl AppMeta {
             name,
             version: get("ProductVersion")
                 .or_else(|| get("FileVersion"))
-                .or_else(|| info.as_ref().and_then(|i| i.product_version.clone())),
+                .or_else(|| info.as_ref().and_then(|i| i.product_version.clone()))
+                .filter(|v| v.chars().any(|c| c.is_ascii_digit() && c != '0')),
             comment: get("FileDescription"),
             publisher: get("CompanyName"),
             gui: image.optional().subsystem == molt_pe::Subsystem::WindowsGui,

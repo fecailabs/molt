@@ -1,7 +1,12 @@
 //! `molt` command-line interface.
+//!
+//! Exit status: 0 on success, 1 on error, 2 on invalid usage, 3 when the
+//! input cannot be converted (see the blockers in `molt plan`).
 
+mod convert;
 mod input;
 mod inspect;
+mod plan;
 mod report;
 
 use std::io::{self, Write};
@@ -29,23 +34,35 @@ enum Command {
         /// Path to the executable.
         input: PathBuf,
     },
-    /// Classify the executable and choose a conversion strategy.
+    /// Classify the executable and rank conversion strategies.
     Plan {
         /// Path to the executable.
         input: PathBuf,
+        /// Application directory, if the program needs files next to it.
+        #[arg(long)]
+        app_dir: Option<PathBuf>,
     },
-    /// Run the chosen strategy and write the Linux artifact.
+    /// Run a strategy and write a Linux bundle.
     Convert {
         /// Path to the executable.
         input: PathBuf,
-        /// Output directory.
+        /// Directory that receives the bundle.
         #[arg(short, long, default_value = "out")]
         output: PathBuf,
+        /// Application directory to copy instead of guessing.
+        #[arg(long)]
+        app_dir: Option<PathBuf>,
+        /// Use this strategy instead of the top-ranked one.
+        #[arg(long)]
+        strategy: Option<String>,
+        /// Replace an existing bundle with the same id.
+        #[arg(long)]
+        overwrite: bool,
     },
-    /// Smoke-test a converted artifact.
+    /// Smoke-test a converted bundle.
     Verify {
-        /// Path to the converted artifact.
-        artifact: PathBuf,
+        /// Path to the bundle directory.
+        bundle: PathBuf,
     },
 }
 
@@ -54,14 +71,46 @@ fn main() -> ExitCode {
     let stdout = io::stdout();
     let mut out = stdout.lock();
     let result = match &cli.command {
-        Command::Inspect { input } => inspect::run(input, cli.json, &mut out),
-        Command::Plan { .. } | Command::Convert { .. } | Command::Verify { .. } => {
-            Err(anyhow::anyhow!("this command is not available yet"))
+        Command::Inspect { input } => {
+            inspect::run(input, cli.json, &mut out).map(|()| ExitCode::SUCCESS)
         }
+        Command::Plan { input, app_dir } => {
+            plan::run(input, app_dir.as_deref(), cli.json, &mut out).map(|ok| {
+                if ok {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(plan::EXIT_BLOCKED)
+                }
+            })
+        }
+        Command::Convert {
+            input,
+            output,
+            app_dir,
+            strategy,
+            overwrite,
+        } => {
+            let opts = convert::Options {
+                input,
+                output,
+                app_dir: app_dir.as_deref(),
+                strategy: strategy.as_deref(),
+                overwrite: *overwrite,
+                json: cli.json,
+            };
+            convert::run(&opts, &mut out).map(|outcome| match outcome {
+                convert::Outcome::Converted => ExitCode::SUCCESS,
+                convert::Outcome::Blocked(why) => {
+                    eprintln!("molt: cannot convert: {why}");
+                    ExitCode::from(plan::EXIT_BLOCKED)
+                }
+            })
+        }
+        Command::Verify { .. } => Err(anyhow::anyhow!("this command is not available yet")),
     };
     let _ = out.flush();
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         // A closed pipe (`molt inspect x.exe | head`) is not an error.
         Err(e) if is_broken_pipe(&e) => ExitCode::SUCCESS,
         Err(e) => {
