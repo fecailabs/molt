@@ -1,5 +1,12 @@
 //! Output packaging.
 //!
-//! Turns the result of a strategy into something a user can install and run:
-//! a launcher script with a `.desktop` entry, an `AppImage`, a Flatpak bundle or
-//! a plain tarball.
+//! A strategy fills `payload/`; this crate writes everything around it (the
+//! launcher, desktop integration, icon and conversion record) and can turn
+//! the finished bundle into a distributable archive.
+
+pub mod bundle;
+pub mod icon;
+pub mod launcher;
+pub mod shell;
+
+pub use bundle::{Bundle, BundleSpec, Source, payload_dir, write};

@@ -13,12 +13,15 @@ authors = ["fecailabs"]
 [workspace.dependencies]
 molt-pe = { path = "crates/molt-pe", version = "0.1.0" }
 molt-detect = { path = "crates/molt-detect", version = "0.1.0" }
+molt-strategy = { path = "crates/molt-strategy", version = "0.1.0" }
+molt-pack = { path = "crates/molt-pack", version = "0.1.0" }
 molt-testkit = { path = "crates/molt-testkit" }
 
 aho-corasick = "1"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 memchr = "2"
+png = "0.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
