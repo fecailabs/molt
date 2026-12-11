@@ -1,6 +1,10 @@
 //! Detector tests against synthetic images.
 
-#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::needless_pass_by_value
+)]
 
 use molt_detect::{Analysis, Confidence, Family, GraphicsApi, analyze};
 use molt_pe::Image;
@@ -27,8 +31,8 @@ fn plain_image_falls_back_to_native() {
     assert_eq!(primary(&a), (Family::Native, "win32", Confidence::Low));
     assert!(a.gui);
     assert!(a.is_convertible());
-    assert!(a.toolchains.is_empty());
-    assert!(a.graphics.is_empty());
+    assert_eq!(a.toolchains, vec![]);
+    assert_eq!(a.graphics, vec![]);
     assert_eq!(a.packer, None);
 }
 
@@ -57,7 +61,7 @@ fn dotnet_framework_winforms() {
     assert_eq!(p.details["target"], "framework");
     assert_eq!(p.details["ui"], "winforms");
     assert_eq!(p.details["mixed_mode"], "false");
-    assert!(a.warnings.is_empty());
+    assert_eq!(a.warnings, vec![]);
 }
 
 #[test]
@@ -245,7 +249,7 @@ fn rust_toolchain_from_pdb() {
 fn packers() {
     let a = run(PeBuilder::new().extra_section("UPX0"));
     assert_eq!(a.packer, Some("upx"));
-    assert!(a.warnings.is_empty());
+    assert_eq!(a.warnings, vec![]);
     let a = run(PeBuilder::new().extra_section(".vmp0"));
     assert_eq!(a.packer, Some("vmprotect"));
     assert_eq!(codes(&a.warnings), vec!["protector"]);
