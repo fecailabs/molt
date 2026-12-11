@@ -146,7 +146,7 @@ pub fn entropy(data: &[u8]) -> f64 {
         .map(|&c| {
             #[allow(clippy::cast_precision_loss)]
             let p = c as f64 / len;
-            -p * p.log2()
+            p * (1.0 / p).log2()
         })
         .sum();
     (h * 1000.0).round() / 1000.0

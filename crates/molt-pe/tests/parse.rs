@@ -332,3 +332,36 @@ fn every_byte_flip_never_panics() {
         }
     }
 }
+
+#[test]
+fn resolves_long_section_names_and_skips_coff_symbols() {
+    let mut data = PeBuilder::new().extra_section("/4").build();
+    let symtab = data.len() as u32;
+    data.extend_from_slice(&[0; 18]);
+    let name = b".debug_info\0";
+    data.extend_from_slice(&(4 + name.len() as u32).to_le_bytes());
+    data.extend_from_slice(name);
+    data[0x8c..0x90].copy_from_slice(&symtab.to_le_bytes());
+    data[0x90..0x94].copy_from_slice(&1_u32.to_le_bytes());
+
+    let img = Image::parse(&data).unwrap();
+    assert_eq!(img.sections()[1].name, ".debug_info");
+    assert_eq!(img.coff().number_of_symbols, 1);
+    assert!(img.symbol_table().is_some());
+    assert!(img.overlay().is_none());
+}
+
+#[test]
+fn overlay_after_coff_symbols_is_kept() {
+    let mut data = PeBuilder::new().build();
+    let symtab = data.len() as u32;
+    data.extend_from_slice(&[0; 18]);
+    data.extend_from_slice(&4_u32.to_le_bytes());
+    data.extend_from_slice(b"APPENDED");
+    data[0x8c..0x90].copy_from_slice(&symtab.to_le_bytes());
+    data[0x90..0x94].copy_from_slice(&1_u32.to_le_bytes());
+
+    let img = Image::parse(&data).unwrap();
+    let overlay = img.overlay().unwrap();
+    assert_eq!(&data[overlay], b"APPENDED");
+}

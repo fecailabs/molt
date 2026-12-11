@@ -190,6 +190,11 @@ pub struct CoffHeader {
     pub number_of_sections: u16,
     /// Link time as a Unix timestamp. Reproducible builds store a hash here.
     pub time_date_stamp: u32,
+    /// File offset of the COFF symbol table, or 0. Set by `MinGW` and
+    /// other GNU toolchains; MSVC images leave it empty.
+    pub pointer_to_symbol_table: u32,
+    /// Number of COFF symbol records.
+    pub number_of_symbols: u32,
     /// Size of the optional header.
     pub size_of_optional_header: u16,
     /// File characteristics.
@@ -293,6 +298,8 @@ pub(crate) fn parse(b: Bytes<'_>) -> Result<Parsed> {
         machine_raw,
         number_of_sections,
         time_date_stamp: b.u32("COFF timestamp", add("COFF", coff_at, 4)?)?,
+        pointer_to_symbol_table: b.u32("COFF symbol table", add("COFF", coff_at, 8)?)?,
+        number_of_symbols: b.u32("COFF symbol count", add("COFF", coff_at, 12)?)?,
         size_of_optional_header: b.u16("COFF optional size", add("COFF", coff_at, 16)?)?,
         characteristics: FileCharacteristics(
             b.u16("COFF characteristics", add("COFF", coff_at, 18)?)?,
@@ -321,6 +328,17 @@ pub(crate) fn parse(b: Bytes<'_>) -> Result<Parsed> {
             )
         })
         .collect::<Result<Vec<_>>>()?;
+
+    let strings = string_table(b, &coff);
+    let sections = sections
+        .into_iter()
+        .map(|mut sec| {
+            if let Some(name) = strings.as_ref().and_then(|t| long_name(b, t, &sec.name)) {
+                sec.name = name;
+            }
+            sec
+        })
+        .collect();
 
     Ok(Parsed {
         pe_offset,
@@ -407,4 +425,75 @@ fn parse_section(b: Bytes<'_>, at: usize) -> Result<Section> {
         raw_offset: b.u32("section header", field(20)?)?,
         characteristics: b.u32("section header", field(36)?)?,
     })
+}
+
+/// File range of the COFF symbol table plus its string table.
+pub(crate) fn symbol_table(b: Bytes<'_>, coff: &CoffHeader) -> Option<std::ops::Range<usize>> {
+    if coff.pointer_to_symbol_table == 0 {
+        return None;
+    }
+    let start = to_usize(coff.pointer_to_symbol_table);
+    let strings = to_usize(coff.number_of_symbols)
+        .checked_mul(18)
+        .and_then(|n| start.checked_add(n))?;
+    let strings_len = to_usize(b.u32("COFF string table", strings).ok()?);
+    let end = strings.checked_add(strings_len.max(4))?;
+    (end <= b.len()).then_some(start..end)
+}
+
+fn string_table(b: Bytes<'_>, coff: &CoffHeader) -> Option<std::ops::Range<usize>> {
+    let all = symbol_table(b, coff)?;
+    let start = to_usize(coff.number_of_symbols)
+        .checked_mul(18)
+        .and_then(|n| all.start.checked_add(n))?;
+    Some(start..all.end)
+}
+
+/// Resolves a `/123` section name through the COFF string table.
+fn long_name(b: Bytes<'_>, table: &std::ops::Range<usize>, short: &str) -> Option<String> {
+    let offset: usize = short.strip_prefix('/')?.parse().ok()?;
+    let at = table.start.checked_add(offset)?;
+    if at >= table.end {
+        return None;
+    }
+    b.cstr(
+        "section long name",
+        at,
+        table.end.saturating_sub(at).min(256),
+    )
+    .ok()
+}
+
+impl std::fmt::Display for Machine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::I386 => f.write_str("x86"),
+            Self::Amd64 => f.write_str("x86-64"),
+            Self::Arm => f.write_str("arm"),
+            Self::Arm64 => f.write_str("arm64"),
+            Self::Ia64 => f.write_str("ia64"),
+            Self::Other(v) => write!(f, "machine {v:#06x}"),
+        }
+    }
+}
+
+impl std::fmt::Display for Subsystem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Native => f.write_str("native"),
+            Self::WindowsGui => f.write_str("gui"),
+            Self::WindowsCui => f.write_str("console"),
+            Self::Efi => f.write_str("efi"),
+            Self::Other(v) => write!(f, "subsystem {v}"),
+        }
+    }
+}
+
+impl std::fmt::Display for PeKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Pe32 => "PE32",
+            Self::Pe32Plus => "PE32+",
+        })
+    }
 }

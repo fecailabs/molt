@@ -305,7 +305,14 @@ impl<'a> Image<'a> {
     /// Authenticode signature.
     #[must_use]
     pub fn overlay(&self) -> Option<Range<usize>> {
-        let start = self.mapped_end();
+        let mut start = self.mapped_end();
+        // GNU toolchains append the COFF symbol and string tables right
+        // after the last section; they are not overlay data.
+        if let Some(sym) = self.symbol_table() {
+            if sym.start >= start && sym.start <= start.saturating_add(0x200) {
+                start = sym.end;
+            }
+        }
         let mut end = self.bytes.len();
         if let Some(sig) = self.signature() {
             if sig.end == end && sig.start >= start {
@@ -313,6 +320,12 @@ impl<'a> Image<'a> {
             }
         }
         (end > start).then_some(start..end)
+    }
+
+    /// File range of the COFF symbol and string tables, if present.
+    #[must_use]
+    pub fn symbol_table(&self) -> Option<Range<usize>> {
+        headers::symbol_table(self.bytes, &self.coff)
     }
 
     /// Whether the DOS stub carries an MSVC `Rich` header.
