@@ -14,6 +14,7 @@ authors = ["fecailabs"]
 molt-pe = { path = "crates/molt-pe", version = "0.1.0" }
 molt-testkit = { path = "crates/molt-testkit" }
 
+aho-corasick = "1"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 memchr = "2"

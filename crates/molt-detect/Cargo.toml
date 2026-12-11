@@ -9,6 +9,13 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+molt-pe.workspace = true
+aho-corasick.workspace = true
+memchr.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+molt-testkit.workspace = true
 
 [lints]
 workspace = true
