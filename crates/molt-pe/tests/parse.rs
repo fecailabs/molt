@@ -267,6 +267,7 @@ fn exercise(data: &[u8]) {
         let _ = img.overlay();
         let _ = img.signature();
         let _ = img.has_rich_header();
+        let _ = img.summary();
         for s in img.sections() {
             let _ = img.section_data(s);
         }

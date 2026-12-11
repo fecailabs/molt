@@ -14,6 +14,7 @@ mod headers;
 mod imports;
 mod read;
 mod resources;
+mod summary;
 mod version;
 
 use std::ops::Range;
@@ -28,6 +29,7 @@ pub use headers::{
 };
 pub use imports::{Import, ImportedSymbol};
 pub use resources::{Resource, ResourceId, ResourceType};
+pub use summary::{ManifestSummary, OverlaySummary, SectionSummary, Summary, entropy};
 pub use version::VersionInfo;
 
 use read::{Bytes, to_usize};
