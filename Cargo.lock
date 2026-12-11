@@ -278,6 +278,14 @@ dependencies = [
 [[package]]
 name = "molt-strategy"
 version = "0.1.0"
+dependencies = [
+ "molt-detect",
+ "molt-pe",
+ "molt-testkit",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
 
 [[package]]
 name = "molt-testkit"

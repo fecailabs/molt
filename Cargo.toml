@@ -12,6 +12,7 @@ authors = ["fecailabs"]
 
 [workspace.dependencies]
 molt-pe = { path = "crates/molt-pe", version = "0.1.0" }
+molt-detect = { path = "crates/molt-detect", version = "0.1.0" }
 molt-testkit = { path = "crates/molt-testkit" }
 
 aho-corasick = "1"

@@ -9,6 +9,14 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+molt-pe.workspace = true
+molt-detect.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+molt-testkit.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true
