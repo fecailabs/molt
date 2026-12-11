@@ -1,5 +1,10 @@
 //! `molt` command-line interface.
 
+mod input;
+mod inspect;
+mod report;
+
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -9,6 +14,10 @@ use clap::{Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(name = "molt", version, about, long_about = None)]
 struct Cli {
+    /// Print a machine-readable JSON report instead of text.
+    #[arg(long, global = true)]
+    json: bool,
+
     #[command(subcommand)]
     command: Command,
 }
@@ -40,21 +49,32 @@ enum Command {
     },
 }
 
-impl Command {
-    const fn name(&self) -> &'static str {
-        match self {
-            Self::Inspect { .. } => "inspect",
-            Self::Plan { .. } => "plan",
-            Self::Convert { .. } => "convert",
-            Self::Verify { .. } => "verify",
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+    let result = match &cli.command {
+        Command::Inspect { input } => inspect::run(input, cli.json, &mut out),
+        Command::Plan { .. } | Command::Convert { .. } | Command::Verify { .. } => {
+            Err(anyhow::anyhow!("this command is not available yet"))
+        }
+    };
+    let _ = out.flush();
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        // A closed pipe (`molt inspect x.exe | head`) is not an error.
+        Err(e) if is_broken_pipe(&e) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("molt: {e:#}");
+            ExitCode::FAILURE
         }
     }
 }
 
-fn main() -> ExitCode {
-    let cli = Cli::parse();
-    eprintln!("molt: `{}` is not available yet", cli.command.name());
-    ExitCode::from(2)
+fn is_broken_pipe(e: &anyhow::Error) -> bool {
+    e.chain()
+        .filter_map(|c| c.downcast_ref::<io::Error>())
+        .any(|io| io.kind() == io::ErrorKind::BrokenPipe)
 }
 
 #[cfg(test)]

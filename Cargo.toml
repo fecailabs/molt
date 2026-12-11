@@ -11,9 +11,16 @@ repository = "https://github.com/fecailabs/molt"
 authors = ["fecailabs"]
 
 [workspace.dependencies]
+molt-pe = { path = "crates/molt-pe", version = "0.1.0" }
+molt-testkit = { path = "crates/molt-testkit" }
+
+anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 memchr = "2"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
 thiserror = "2"
 
 [workspace.lints.rust]
