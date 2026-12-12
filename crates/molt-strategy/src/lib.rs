@@ -6,6 +6,7 @@
 //! strategy states what it needs before anything is written to disk, and
 //! [`plan`] ranks all applicable strategies from most to least native.
 
+pub mod dotnet;
 mod env;
 mod launch;
 pub mod payload;
@@ -18,6 +19,7 @@ use molt_pe::Image;
 use serde::Serialize;
 use thiserror::Error;
 
+pub use dotnet::DotNet;
 pub use env::{Environment, KNOWN_TOOLS};
 pub use launch::{AppMeta, Launch, Runner, WineConfig, slug};
 pub use payload::PayloadInfo;
@@ -154,13 +156,35 @@ impl Candidate {
     }
 }
 
+/// Result of [`Strategy::evaluate`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// The strategy can convert the subject.
+    Candidate(Candidate),
+    /// The strategy recognises the subject but cannot convert it.
+    Rejected(String),
+}
+
+/// A strategy that recognised the subject but declined it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Rejection {
+    /// Strategy identifier.
+    pub strategy: &'static str,
+    /// Why it declined.
+    pub reason: String,
+}
+
 /// A conversion strategy.
 pub trait Strategy: Sync {
     /// Stable identifier.
     fn id(&self) -> &'static str;
 
-    /// Returns a candidate if this strategy can handle the subject.
-    fn evaluate(&self, subject: &Subject<'_>) -> Option<Candidate>;
+    /// Decides whether this strategy can handle the subject.
+    ///
+    /// Returns `None` when the strategy is unrelated to the subject (a .NET
+    /// strategy looking at a C program), and [`Verdict::Rejected`] when it
+    /// is related but cannot work, so the reason can be reported.
+    fn evaluate(&self, subject: &Subject<'_>) -> Option<Verdict>;
 
     /// Copies or extracts the program into `payload` and describes how to
     /// start it.
@@ -175,7 +199,7 @@ pub trait Strategy: Sync {
 /// Every built-in strategy, most specific first.
 #[must_use]
 pub fn registry() -> Vec<&'static dyn Strategy> {
-    vec![&Wine]
+    vec![&DotNet, &Wine]
 }
 
 /// Looks a strategy up by identifier.
@@ -191,6 +215,8 @@ pub struct Plan {
     pub app: AppMeta,
     /// Ranked candidates; the first one is used by `convert`.
     pub candidates: Vec<Candidate>,
+    /// Strategies that recognised the program but declined it.
+    pub rejected: Vec<Rejection>,
 }
 
 impl Plan {
@@ -213,13 +239,26 @@ pub fn plan(subject: &Subject<'_>) -> Plan {
         return Plan {
             app,
             candidates: Vec::new(),
+            rejected: Vec::new(),
         };
     }
-    let mut candidates: Vec<Candidate> = registry()
-        .iter()
-        .filter_map(|s| s.evaluate(subject))
-        .collect();
+    let mut candidates = Vec::new();
+    let mut rejected = Vec::new();
+    for strategy in registry() {
+        match strategy.evaluate(subject) {
+            Some(Verdict::Candidate(c)) => candidates.push(c),
+            Some(Verdict::Rejected(reason)) => rejected.push(Rejection {
+                strategy: strategy.id(),
+                reason,
+            }),
+            None => {}
+        }
+    }
     // Stable sort keeps registry order for ties.
     candidates.sort_by_key(|c| (c.tier, !c.can_convert()));
-    Plan { app, candidates }
+    Plan {
+        app,
+        candidates,
+        rejected,
+    }
 }

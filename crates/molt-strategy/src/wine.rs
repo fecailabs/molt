@@ -8,7 +8,7 @@ use molt_pe::{Import, PeKind};
 
 use crate::launch::{Launch, Runner, WineConfig};
 use crate::payload;
-use crate::{Candidate, Requirement, Result, Strategy, Subject, Tier};
+use crate::{Candidate, Requirement, Result, Strategy, Subject, Tier, Verdict};
 
 /// Runs the original executable under Wine, or Proton through `umu-run`.
 #[derive(Debug, Clone, Copy, Default)]
@@ -104,7 +104,7 @@ impl Strategy for Wine {
         "wine"
     }
 
-    fn evaluate(&self, subject: &Subject<'_>) -> Option<Candidate> {
+    fn evaluate(&self, subject: &Subject<'_>) -> Option<Verdict> {
         let config = Self::config(subject);
         let runner = if config.proton { "umu-run" } else { "wine" };
         let mut requires = vec![Requirement::run(
@@ -133,7 +133,7 @@ impl Strategy for Wine {
         if config.vkd3d {
             notes.push("Direct3D 12 is translated to Vulkan by VKD3D-Proton".to_owned());
         }
-        Some(Candidate {
+        Some(Verdict::Candidate(Candidate {
             strategy: self.id(),
             tier: Tier::Compatibility,
             summary: if config.proton {
@@ -143,7 +143,7 @@ impl Strategy for Wine {
             },
             requires,
             notes,
-        })
+        }))
     }
 
     fn prepare(

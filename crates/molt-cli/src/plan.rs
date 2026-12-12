@@ -119,6 +119,9 @@ pub(crate) fn text(out: &mut impl Write, a: &Analysis, p: &Plan) -> Result<()> {
     for w in &a.warnings {
         writeln!(out, "warning     {}: {}", w.code, w.message)?;
     }
+    for r in &p.rejected {
+        writeln!(out, "declined    {}: {}", r.strategy, r.reason)?;
+    }
     if p.candidates.is_empty() {
         writeln!(out, "\nno strategy can convert this program")?;
         return Ok(());

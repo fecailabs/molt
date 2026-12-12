@@ -350,10 +350,12 @@ dependencies = [
 name = "molt-strategy"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide 0.8.9",
  "molt-detect",
  "molt-pe",
  "molt-testkit",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -361,6 +363,9 @@ dependencies = [
 [[package]]
 name = "molt-testkit"
 version = "0.1.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+]
 
 [[package]]
 name = "once_cell"

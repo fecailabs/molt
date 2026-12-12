@@ -9,6 +9,7 @@
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
     clippy::missing_panics_doc,
     clippy::must_use_candidate,
     clippy::return_self_not_must_use,
@@ -653,4 +654,74 @@ fn write_u32(buf: &mut [u8], at: usize, v: u32) {
 
 fn write_u64(buf: &mut [u8], at: usize, v: u64) {
     buf[at..at + 8].copy_from_slice(&v.to_le_bytes());
+}
+
+fn dotnet_string(out: &mut Vec<u8>, s: &str) {
+    let mut n = s.len();
+    loop {
+        let b = (n & 0x7f) as u8;
+        n >>= 7;
+        if n == 0 {
+            out.push(b);
+            break;
+        }
+        out.push(b | 0x80);
+    }
+    out.extend_from_slice(s.as_bytes());
+}
+
+/// Appends a .NET single-file bundle (format 6) to `prefix`.
+///
+/// Files are `(path, kind, data, compress)` with kind 1 = assembly,
+/// 2 = native, 3 = deps.json, 4 = runtimeconfig.json. Returns the bytes and
+/// the manifest offset.
+pub fn dotnet_bundle(prefix: &[u8], files: &[(&str, u8, &[u8], bool)]) -> (Vec<u8>, u64) {
+    let mut out = prefix.to_vec();
+    let mut entries = Vec::new();
+    for (path, kind, data, compress) in files {
+        let offset = out.len() as i64;
+        let stored = if *compress {
+            miniz_oxide::deflate::compress_to_vec(data, 6)
+        } else {
+            data.to_vec()
+        };
+        out.extend_from_slice(&stored);
+        let compressed = if *compress { stored.len() as i64 } else { 0 };
+        entries.push((offset, data.len() as i64, compressed, *kind, *path));
+    }
+    let header = out.len() as u64;
+    out.extend_from_slice(&6_u32.to_le_bytes());
+    out.extend_from_slice(&0_u32.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    dotnet_string(&mut out, "bundle-id");
+    out.extend_from_slice(&[0; 40]);
+    for (offset, size, compressed, kind, path) in entries {
+        out.extend_from_slice(&offset.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&compressed.to_le_bytes());
+        out.push(kind);
+        dotnet_string(&mut out, path);
+    }
+    (out, header)
+}
+
+/// The 32-byte .NET single-file bundle signature.
+pub const DOTNET_BUNDLE_MARKER: [u8; 32] = [
+    0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38, 0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32,
+    0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18, 0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae,
+];
+
+/// A .NET apphost with an embedded single-file bundle.
+pub fn dotnet_single_file(files: &[(&str, u8, &[u8], bool)]) -> Vec<u8> {
+    let mut marker = b"hostfxr.dll\0".to_vec();
+    marker.extend_from_slice(&[0; 8]);
+    marker.extend_from_slice(&DOTNET_BUNDLE_MARKER);
+    let host = PeBuilder::new().subsystem(3).section_bytes(&marker).build();
+    let (mut data, header) = dotnet_bundle(&host, files);
+    let at = data
+        .windows(32)
+        .position(|w| w == DOTNET_BUNDLE_MARKER)
+        .unwrap();
+    data[at - 8..at].copy_from_slice(&(header as i64).to_le_bytes());
+    data
 }

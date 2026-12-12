@@ -211,6 +211,26 @@ fn copy_tree(root: &Path, dir: &Path, dest: &Path, info: &mut PayloadInfo) -> Re
     Ok(())
 }
 
+/// Validates a relative path taken from an archive or bundle.
+///
+/// Accepts `/` and `\\` as separators. Rejects absolute paths, drive
+/// letters, `.` and `..` components, empty components and NUL bytes, so an
+/// extracted entry can never land outside the destination directory.
+#[must_use]
+pub fn safe_relative(path: &str) -> Option<PathBuf> {
+    if path.is_empty() || path.contains('\0') || path.starts_with(['/', '\\']) {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for part in path.split(['/', '\\']) {
+        if part.is_empty() || part == "." || part == ".." || part.contains(':') {
+            return None;
+        }
+        out.push(part);
+    }
+    Some(out)
+}
+
 /// Joins path components with `/`.
 #[must_use]
 pub fn portable(path: &Path) -> String {
@@ -245,6 +265,30 @@ mod tests {
         assert!(is_system_dll("api-ms-win-crt-runtime-l1-1-0.dll"));
         assert!(!is_system_dll("Qt5Core.dll"));
         assert!(!is_system_dll("steam_api64.dll"));
+    }
+
+    #[test]
+    fn safe_relative_paths() {
+        use super::safe_relative;
+        use std::path::PathBuf;
+        assert_eq!(safe_relative("a/b.dll"), Some(PathBuf::from("a/b.dll")));
+        assert_eq!(
+            safe_relative(r"runtimes\win\x.dll"),
+            Some(PathBuf::from("runtimes/win/x.dll"))
+        );
+        for bad in [
+            "",
+            "/etc/passwd",
+            r"\x",
+            "../x",
+            "a/../../x",
+            "a//b",
+            "./a",
+            "C:/x",
+            "a\0b",
+        ] {
+            assert_eq!(safe_relative(bad), None, "{bad:?}");
+        }
     }
 
     #[test]
