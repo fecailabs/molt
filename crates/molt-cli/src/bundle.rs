@@ -18,6 +18,7 @@ pub(crate) struct Options<'a> {
     pub(crate) dir: &'a Path,
     pub(crate) exec: &'a str,
     pub(crate) name: &'a str,
+    pub(crate) id: Option<&'a str>,
     pub(crate) version: Option<&'a str>,
     pub(crate) comment: Option<&'a str>,
     pub(crate) icon: Option<&'a Path>,
@@ -82,8 +83,14 @@ pub(crate) fn run(opts: &Options<'_>, out: &mut impl Write) -> Result<()> {
     }
     let entry = opts.dir.join(rel);
     let kind = entry_kind(&entry)?;
-    let id =
-        slug(opts.name).with_context(|| format!("cannot derive an id from {:?}", opts.name))?;
+    // Names in other scripts have no ASCII form; fall back to the entry
+    // point's file name.
+    let id = opts
+        .id
+        .and_then(slug)
+        .or_else(|| slug(opts.name))
+        .or_else(|| rel.file_stem().and_then(|s| slug(&s.to_string_lossy())))
+        .with_context(|| format!("cannot derive an id from {:?}; pass --id", opts.name))?;
     let root = opts.output.join(&id);
     if root.exists() {
         if !opts.overwrite {

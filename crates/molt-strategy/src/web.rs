@@ -24,7 +24,7 @@ fn detection<'a>(subject: &'a Subject<'_>) -> Option<&'a Detection> {
 
 /// Reads the Electron version from the `Electron/x.y.z` user agent string.
 #[must_use]
-pub(crate) fn electron_version(data: &[u8]) -> Option<String> {
+pub fn electron_version(data: &[u8]) -> Option<String> {
     let at = memchr::memmem::find(data, b"Electron/")?.checked_add(9)?;
     let tail = data.get(at..at.saturating_add(16).min(data.len()))?;
     let len = tail

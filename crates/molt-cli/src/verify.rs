@@ -354,7 +354,11 @@ fn smoke_test(launcher: &Path, meta: &BundleMeta, opts: &Options<'_>) -> (Check,
         .flatten();
     let mut cmd = Command::new(launcher);
     if let Some(d) = &display {
-        cmd.env("DISPLAY", d.name()).env_remove("WAYLAND_DISPLAY");
+        // Chromium picks Wayland when the session says so, even without a
+        // Wayland socket; the private server is X11.
+        cmd.env("DISPLAY", d.name())
+            .env("XDG_SESSION_TYPE", "x11")
+            .env_remove("WAYLAND_DISPLAY");
     }
     cmd.args(opts.args)
         .env("XDG_DATA_HOME", data_home.path())

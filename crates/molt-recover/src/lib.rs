@@ -12,6 +12,7 @@
 //! - a recommended Linux stack and a feature ledger to rewrite against.
 
 pub mod asar;
+pub mod assemble;
 pub mod bun;
 pub mod js;
 mod ledger;
@@ -111,6 +112,51 @@ pub struct Dossier {
     pub components: Vec<Component>,
     /// Recommended Linux stacks, best first.
     pub stacks: Vec<Stack>,
+    /// Runtime the recovered code was built for, e.g. Electron 43.6.0.
+    pub runtime: Option<Runtime>,
+}
+
+/// A JavaScript runtime and the version the program shipped with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct Runtime {
+    /// `electron` or `bun`.
+    pub name: String,
+    /// Version, e.g. `43.6.0`.
+    pub version: String,
+    /// Arguments baked into the original executable.
+    pub args: Option<String>,
+}
+
+fn runtime_of(analysis: &Analysis, image: &Image<'_>) -> Option<Runtime> {
+    let variant = analysis
+        .detections
+        .iter()
+        .find(|d| d.family == Family::WebRuntime)?
+        .variant;
+    match variant {
+        "electron" => molt_strategy::web::electron_version(image.data()).map(|version| Runtime {
+            name: "electron".into(),
+            version,
+            args: None,
+        }),
+        "bun" => {
+            // The version resource of a Bun executable is Bun's own.
+            let info = image.version_info().ok().flatten()?;
+            let v = info
+                .get("FileVersion")
+                .or_else(|| info.get("ProductVersion"))?;
+            let v = v.split('.').take(3).collect::<Vec<_>>().join(".");
+            Some(Runtime {
+                name: "bun".into(),
+                version: v,
+                args: crate::bun::parse(image)
+                    .ok()
+                    .map(|(g, _)| g.exec_argv)
+                    .filter(|a| !a.is_empty()),
+            })
+        }
+        _ => None,
+    }
 }
 
 fn stacks(analysis: &Analysis) -> Vec<Stack> {
@@ -332,7 +378,18 @@ fn build_program(
     let api = winapi::map_imports(&imports);
     let ui = image.ui_resources().unwrap_or_default();
     let strings = strings::scan(&data);
-    let app = AppMeta::from_image(exe, &image);
+    let mut app = AppMeta::from_image(exe, &image);
+    // A name in another script and no ASCII file name: fall back to the
+    // name of the file the user supplied (often the installer).
+    if app.id == "app" {
+        if let Some(id) = opts
+            .input
+            .file_stem()
+            .and_then(|s| molt_strategy::slug(&s.to_string_lossy()))
+        {
+            app.id = id;
+        }
+    }
 
     let mut ui_counts = BTreeMap::new();
     ui_counts.insert("dialogs", ui.dialogs.len());
@@ -362,6 +419,7 @@ fn build_program(
             .unwrap_or_default(),
         installer,
         stacks: stacks(&analysis),
+        runtime: runtime_of(&analysis, &image),
         api_areas: winapi::areas(&api),
         api_mapped: api.iter().filter(|u| u.exact).count(),
         exports: image.exports().ok().flatten(),
