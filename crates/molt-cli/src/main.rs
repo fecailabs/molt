@@ -21,7 +21,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
-/// Turn Windows PE executables into runnable Linux artifacts.
+/// Rewrite Windows programs as native Linux programs: recover, assemble,
+/// verify and package them.
 #[derive(Debug, Parser)]
 #[command(name = "molt", version, about, long_about = None)]
 struct Cli {

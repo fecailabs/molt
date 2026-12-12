@@ -70,6 +70,22 @@ case_ dotnet-sc      "$fx/dotnet-sc.exe" dotnet   dotnet "molt-dotnet sc" sc
 case_ mono-assembly  "$fx/mono-app.exe" dotnet    mono   "molt-mono m" m
 case_ installer-7z   "$fx/setup.exe"    installer wine   "molt-fixture [i]" i
 
+# Dossiers: recovered material for rewriting.
+if [ -f "$fx/console.exe" ]; then
+    "$molt" dossier --json "$fx/console.exe" -o "$work/dossier-console" > "$work/dossier.json"
+    json "$work/dossier.json" 'r["result"]["dossier"]["recovery"]["kind"] == "native" and r["result"]["dossier"]["api_mapped"] > 0'
+    test -f "$work/dossier-console/LEDGER.md"
+fi
+if [ -f "$fx/java-app.exe" ]; then
+    "$molt" dossier --json "$fx/java-app.exe" -o "$work/dossier-java" > "$work/dossier-java.json"
+    json "$work/dossier-java.json" 'r["result"]["dossier"]["recovery"]["kind"] == "jvm-bytecode"'
+    test -f "$work/dossier-java/source/classes/Hello.class"
+fi
+if [ -f "$fx/dotnet-fd.exe" ]; then
+    "$molt" dossier --json "$fx/dotnet-fd.exe" -o "$work/dossier-dotnet" > "$work/dossier-dotnet.json"
+    json "$work/dossier-dotnet.json" 'r["result"]["dossier"]["recovery"]["kind"] == "cil" and r["result"]["dossier"]["recovery"]["files"] > 0'
+fi
+
 # Packaging the console bundle.
 if [ -d "$work/out/molt-fixture" ]; then
     "$molt" package --json "$work/out/molt-fixture" --format tar -o "$work/pkg" > "$work/pkg.json"

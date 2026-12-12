@@ -1,5 +1,17 @@
 # Packaging
 
+## Native builds
+
+A rewritten or assembled program is a folder with a Linux entry point.
+Wrap it first:
+
+```sh
+molt bundle build/app --exec bin/app --name "App" [--id app] [--version 1.0] [--icon icon.png] [--console] -o out
+```
+
+`molt bundle` accepts ELF binaries and `#!` scripts and refuses Windows
+executables. The bundle can then be packaged in any format below.
+
 `molt package <bundle> --format FORMAT [-o DIR] [--build]`
 
 ## tar

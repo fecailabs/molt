@@ -1,6 +1,6 @@
 [package]
 name = "molt-cli"
-description = "Turn Windows PE executables into runnable Linux artifacts"
+description = "Rewrite Windows programs as native Linux programs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
