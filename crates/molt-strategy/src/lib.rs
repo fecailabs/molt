@@ -7,10 +7,12 @@
 //! [`plan`] ranks all applicable strategies from most to least native.
 
 pub mod dotnet;
+mod engine;
 mod env;
 pub mod java;
 mod launch;
 pub mod payload;
+mod web;
 mod wine;
 pub mod zip;
 
@@ -22,10 +24,12 @@ use serde::Serialize;
 use thiserror::Error;
 
 pub use dotnet::DotNet;
+pub use engine::Engine;
 pub use env::{Environment, KNOWN_TOOLS};
 pub use java::Java;
 pub use launch::{AppMeta, Launch, Runner, WineConfig, slug};
 pub use payload::PayloadInfo;
+pub use web::Web;
 pub use wine::Wine;
 
 /// Errors raised while preparing a payload.
@@ -202,7 +206,7 @@ pub trait Strategy: Sync {
 /// Every built-in strategy, most specific first.
 #[must_use]
 pub fn registry() -> Vec<&'static dyn Strategy> {
-    vec![&DotNet, &Java, &Wine]
+    vec![&DotNet, &Web, &Java, &Engine, &Wine]
 }
 
 /// Looks a strategy up by identifier.

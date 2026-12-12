@@ -183,6 +183,55 @@ pub fn copy(subject: &Subject<'_>, dest: &Path) -> Result<PayloadInfo> {
     Ok(info)
 }
 
+/// Copies the directory `src` to `dest`, skipping symbolic links.
+/// Returns the number of files copied and the links skipped.
+///
+/// # Errors
+///
+/// Returns an error if a file cannot be copied or the tree is too large.
+pub fn copy_dir(src: &Path, dest: &Path) -> Result<(usize, Vec<String>)> {
+    let mut info = PayloadInfo {
+        whole_directory: true,
+        reason: String::new(),
+        exe: String::new(),
+        files: 0,
+        skipped_links: Vec::new(),
+    };
+    fs::create_dir_all(dest)?;
+    let root = fs::canonicalize(src)?;
+    copy_tree(&root, &root, dest, &mut info)?;
+    Ok((info.files, info.skipped_links))
+}
+
+/// Files with extension `ext` anywhere under `dir`, relative to `dir`.
+/// Symbolic links are not followed.
+#[must_use]
+pub fn find_files(dir: &Path, ext: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&d) else {
+            continue;
+        };
+        for e in entries.filter_map(std::result::Result::ok) {
+            let Ok(kind) = e.file_type() else { continue };
+            let path = e.path();
+            if kind.is_dir() {
+                stack.push(path);
+            } else if kind.is_file() && ext_is(&e.file_name().to_string_lossy(), ext) {
+                if let Ok(rel) = path.strip_prefix(dir) {
+                    out.push(portable(rel));
+                }
+            }
+            if out.len() > 10_000 {
+                break;
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 fn copy_tree(root: &Path, dir: &Path, dest: &Path, info: &mut PayloadInfo) -> Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
