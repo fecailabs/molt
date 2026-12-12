@@ -211,6 +211,45 @@ fn copy_tree(root: &Path, dir: &Path, dest: &Path, info: &mut PayloadInfo) -> Re
     Ok(())
 }
 
+/// The directory holding the application: `--app-dir`, or the folder that
+/// contains the executable.
+#[must_use]
+pub fn app_dir(subject: &Subject<'_>) -> PathBuf {
+    subject.app_dir.map_or_else(
+        || {
+            subject
+                .path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."))
+                .to_path_buf()
+        },
+        Path::to_path_buf,
+    )
+}
+
+/// The ZIP archive appended to the executable, with its first byte's
+/// offset in the file.
+#[must_use]
+pub fn overlay_zip<'a>(image: &molt_pe::Image<'a>) -> Option<(usize, crate::zip::Archive<'a>)> {
+    let overlay = image.overlay()?;
+    let data = image.data().get(..overlay.end)?;
+    let tail = data.get(overlay.start..)?;
+    let start = overlay
+        .start
+        .checked_add(memchr::memmem::find(tail, b"PK\x03\x04")?)?;
+    let archive = crate::zip::Archive::open(data.get(start..)?).ok()?;
+    Some((start, archive))
+}
+
+/// Case-insensitive file extension check.
+#[must_use]
+pub fn ext_is(name: &str, ext: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+}
+
 /// Validates a relative path taken from an archive or bundle.
 ///
 /// Accepts `/` and `\\` as separators. Rejects absolute paths, drive

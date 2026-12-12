@@ -8,6 +8,7 @@
 
 pub mod dotnet;
 mod env;
+pub mod java;
 mod launch;
 pub mod payload;
 mod wine;
@@ -22,6 +23,7 @@ use thiserror::Error;
 
 pub use dotnet::DotNet;
 pub use env::{Environment, KNOWN_TOOLS};
+pub use java::Java;
 pub use launch::{AppMeta, Launch, Runner, WineConfig, slug};
 pub use payload::PayloadInfo;
 pub use wine::Wine;
@@ -200,7 +202,7 @@ pub trait Strategy: Sync {
 /// Every built-in strategy, most specific first.
 #[must_use]
 pub fn registry() -> Vec<&'static dyn Strategy> {
-    vec![&DotNet, &Wine]
+    vec![&DotNet, &Java, &Wine]
 }
 
 /// Looks a strategy up by identifier.

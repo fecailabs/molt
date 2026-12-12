@@ -125,6 +125,8 @@ pub enum Runner {
     Engine {
         /// Engine binary, e.g. `godot` or `love`.
         binary: String,
+        /// Arguments placed before the program, e.g. `--main-pack`.
+        pre_args: Vec<String>,
     },
     /// The program is already a Linux executable.
     Native,

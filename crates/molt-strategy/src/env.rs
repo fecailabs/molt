@@ -24,6 +24,7 @@ pub const KNOWN_TOOLS: &[&str] = &[
     "cabextract",
     "godot",
     "love",
+    "nw",
     "appimagetool",
     "flatpak-builder",
     "xvfb-run",

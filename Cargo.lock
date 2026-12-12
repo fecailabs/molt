@@ -366,6 +366,7 @@ dependencies = [
 name = "molt-testkit"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "miniz_oxide 0.8.9",
 ]
 

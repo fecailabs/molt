@@ -263,6 +263,7 @@ fn every_runner_renders_valid_shell() {
         Runner::Java,
         Runner::Engine {
             binary: "godot".into(),
+            pre_args: vec!["--main-pack".into()],
         },
         Runner::Native,
     ];

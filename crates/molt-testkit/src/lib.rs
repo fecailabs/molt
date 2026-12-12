@@ -725,3 +725,57 @@ pub fn dotnet_single_file(files: &[(&str, u8, &[u8], bool)]) -> Vec<u8> {
     data[at - 8..at].copy_from_slice(&(header as i64).to_le_bytes());
     data
 }
+
+/// Builds a ZIP with `(name, data, deflate, unix_mode)` entries.
+pub fn zip(entries: &[(&str, &[u8], bool, u32)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for (name, data, deflate, mode) in entries {
+        let offset = out.len() as u32;
+        let stored = if *deflate {
+            miniz_oxide::deflate::compress_to_vec(data, 6)
+        } else {
+            data.to_vec()
+        };
+        let crc = crc32fast::hash(data);
+        let method: u16 = if *deflate { 8 } else { 0 };
+        let mut local = b"PK\x03\x04".to_vec();
+        local.extend_from_slice(&20_u16.to_le_bytes());
+        local.extend_from_slice(&0_u16.to_le_bytes());
+        local.extend_from_slice(&method.to_le_bytes());
+        local.extend_from_slice(&[0; 4]);
+        local.extend_from_slice(&crc.to_le_bytes());
+        local.extend_from_slice(&(stored.len() as u32).to_le_bytes());
+        local.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        local.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        local.extend_from_slice(&0_u16.to_le_bytes());
+        local.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(&local);
+        out.extend_from_slice(&stored);
+
+        central.extend_from_slice(b"PK\x01\x02");
+        central.extend_from_slice(&((3_u16 << 8) | 0x14).to_le_bytes());
+        central.extend_from_slice(&20_u16.to_le_bytes());
+        central.extend_from_slice(&0_u16.to_le_bytes());
+        central.extend_from_slice(&method.to_le_bytes());
+        central.extend_from_slice(&[0; 4]);
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&(stored.len() as u32).to_le_bytes());
+        central.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        central.extend_from_slice(&[0; 8]);
+        central.extend_from_slice(&(mode << 16).to_le_bytes());
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let cd_offset = out.len() as u32;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(b"PK\x05\x06");
+    out.extend_from_slice(&[0; 4]);
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&0_u16.to_le_bytes());
+    out
+}

@@ -5,13 +5,13 @@ pub mod bundle;
 pub mod config;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use molt_detect::{Detection, Family};
 use molt_pe::Image;
 
 use crate::launch::{Launch, Runner};
-use crate::payload::{self, PayloadInfo, safe_relative};
+use crate::payload::{self, PayloadInfo, app_dir, ext_is, safe_relative};
 use crate::{Candidate, Error, Requirement, Result, Strategy, Subject, Tier, Verdict};
 
 use bundle::FileKind;
@@ -48,20 +48,6 @@ fn detection<'a>(subject: &'a Subject<'_>) -> Option<&'a Detection> {
         .detections
         .iter()
         .find(|d| d.family == Family::DotNet)
-}
-
-fn app_dir(subject: &Subject<'_>) -> PathBuf {
-    subject.app_dir.map_or_else(
-        || {
-            subject
-                .path
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or_else(|| Path::new("."))
-                .to_path_buf()
-        },
-        Path::to_path_buf,
-    )
 }
 
 fn stem(path: &Path) -> String {
@@ -166,13 +152,6 @@ pub fn runtime_config(subject: &Subject<'_>) -> Option<RuntimeConfig> {
             .map(|a| a.config),
         _ => None,
     }
-}
-
-/// Case-insensitive file extension check.
-fn ext_is(name: &str, ext: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
 }
 
 /// DLLs in `dir` (top level) that are native Windows code rather than

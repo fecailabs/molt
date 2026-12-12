@@ -90,8 +90,13 @@ pub fn render(app: &AppMeta, launch: &Launch, source_sha256: &str) -> String {
                 "exec \"${{MOLT_JAVA:-java}}\" -jar {program}{args} \"$@\""
             );
         }
-        Runner::Engine { binary } => {
-            let _ = writeln!(s, "exec {} {program}{args} \"$@\"", quote(binary));
+        Runner::Engine { binary, pre_args } => {
+            let pre = pre_args.iter().fold(String::new(), |mut acc, a| {
+                acc.push_str(&quote(a));
+                acc.push(' ');
+                acc
+            });
+            let _ = writeln!(s, "exec {} {pre}{program}{args} \"$@\"", quote(binary));
         }
         Runner::Native => {
             let _ = writeln!(s, "exec ./{program}{args} \"$@\"");
