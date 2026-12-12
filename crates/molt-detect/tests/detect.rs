@@ -294,3 +294,24 @@ fn elevation_warning() {
         .manifest(r#"<requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>"#));
     assert_eq!(codes(&a.warnings), vec!["elevation"]);
 }
+
+#[test]
+fn javascript_runtime_executables() {
+    let a = run(PeBuilder::new().extra_section(".bun"));
+    assert_eq!(primary(&a), (Family::WebRuntime, "bun", Confidence::High));
+    let a =
+        run(PeBuilder::new().section_bytes(b"NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2:1"));
+    assert_eq!(
+        primary(&a),
+        (Family::WebRuntime, "node-sea", Confidence::High)
+    );
+    // An unset fuse (":0") means a plain node.exe.
+    let a =
+        run(PeBuilder::new().section_bytes(b"NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2:0"));
+    assert_eq!(primary(&a).0, Family::Native);
+    let a = run(PeBuilder::new().overlay(b"payload...d3n0l4nd"));
+    assert_eq!(
+        primary(&a),
+        (Family::WebRuntime, "deno", Confidence::Medium)
+    );
+}

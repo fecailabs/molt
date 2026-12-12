@@ -12,6 +12,9 @@ pub(crate) enum Marker {
     NwJs,
     Tauri,
     WebView2,
+    DenoTrailer,
+    NodeSea,
+    Pkg,
     // Python
     PyInstallerMeipass,
     Nuitka,
@@ -72,6 +75,14 @@ pub(crate) const MARKERS: &[(Marker, &[u8], bool)] = &[
     (Marker::NwJs, b"nw_elf.dll", true),
     (Marker::Tauri, b"__TAURI", false),
     (Marker::WebView2, b"WebView2Loader", true),
+    (Marker::DenoTrailer, b"d3n0l4nd", false),
+    // The fuse ends in ":1" once a SEA blob has been injected.
+    (
+        Marker::NodeSea,
+        b"NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2:1",
+        false,
+    ),
+    (Marker::Pkg, b"PAYLOAD_POSITION", false),
     (Marker::PyInstallerMeipass, b"_MEIPASS", true),
     (Marker::Nuitka, b"NUITKA_ONEFILE_PARENT", true),
     (Marker::Py2Exe, b"PYTHONSCRIPT", true),

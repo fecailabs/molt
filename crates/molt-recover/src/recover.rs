@@ -59,6 +59,9 @@ pub struct NativeModule {
     /// Windows API areas the module uses, with their Linux replacement:
     /// what a rewrite of the module has to provide.
     pub windows_apis: BTreeMap<&'static str, &'static str>,
+    /// Name of the Linux build of a napi-rs/prebuild platform package
+    /// (`x.win32-x64-msvc` → `x.linux-x64-gnu`).
+    pub linux_counterpart: Option<String>,
 }
 
 /// What was recovered and how to continue.
@@ -103,6 +106,7 @@ pub fn recover(subject: &Subject<'_>, ws: &Path, original: &str) -> Result<Recov
     let (fam, variant) = family(subject);
     let mut r = match (fam, variant) {
         (Family::WebRuntime, "electron") => electron(subject, &source)?,
+        (Family::WebRuntime, "bun") => bun_program(subject, &source)?,
         (Family::WebRuntime, "nwjs") => {
             zip_payload(subject, &source, "javascript", "package.json")?
         }
@@ -217,6 +221,7 @@ fn native_modules(root: &Path) -> Vec<NativeModule> {
             linux_build_present: false,
             js_calls,
             windows_apis,
+            linux_counterpart: linux_counterpart(rel_path),
         });
     }
     for m in &mut out {
@@ -226,6 +231,28 @@ fn native_modules(root: &Path) -> Vec<NativeModule> {
             .is_some_and(|p| with_linux_build.contains_key(p));
     }
     out
+}
+
+/// Linux name of a platform-specific build, from the napi-rs/prebuildify
+/// naming convention.
+fn linux_counterpart(rel_path: &str) -> Option<String> {
+    let name = Path::new(rel_path)
+        .file_name()?
+        .to_string_lossy()
+        .into_owned();
+    for (win, linux) in [
+        ("win32-x64-msvc", "linux-x64-gnu"),
+        ("win32-arm64-msvc", "linux-arm64-gnu"),
+        ("win32-ia32-msvc", "linux-x64-gnu"),
+        ("win32-x64", "linux-x64"),
+        ("win32-arm64", "linux-arm64"),
+    ] {
+        if let Some(at) = name.find(win) {
+            let base = name.get(..at)?;
+            return Some(format!("{base}{linux}"));
+        }
+    }
+    None
 }
 
 fn package_version(root: &Path, rel_path: &str, package: &str) -> Option<String> {
@@ -274,7 +301,8 @@ fn inspect_module(path: &Path) -> (Vec<String>, BTreeMap<&'static str, &'static 
         ) {
             continue;
         }
-        apis.entry(u.area).or_insert(u.linux);
+        apis.entry(u.area)
+            .or_insert_with(|| crate::winapi::area_guidance(u.area));
     }
     (exports, apis)
 }
@@ -364,6 +392,57 @@ fn electron(subject: &Subject<'_>, source: &Path) -> Result<Recovery> {
         ));
     }
     r.features = Some(crate::js::scan(&dest));
+    Ok(r)
+}
+
+fn bun_program(subject: &Subject<'_>, source: &Path) -> Result<Recovery> {
+    let dest = source.join("bun");
+    let (graph, payload) = crate::bun::parse(subject.image)?;
+    let mut r = Recovery {
+        kind: "javascript",
+        files: crate::bun::extract(&graph, &payload, &dest)?,
+        source_dir: rel(&dest),
+        entry: graph.entry.clone(),
+        ..Recovery::default()
+    };
+    if !graph.exec_argv.is_empty() {
+        r.notes.push(format!(
+            "runtime arguments baked into the executable: {}",
+            graph.exec_argv
+        ));
+    }
+    let bytecode = graph.modules.iter().filter(|m| m.has_bytecode).count();
+    if bytecode > 0 {
+        r.notes.push(format!(
+            "{bytecode} modules also carry precompiled bytecode; the stored source is used"
+        ));
+    }
+    let helpers: Vec<&str> = graph
+        .modules
+        .iter()
+        .filter(|m| ext_is(&m.path, "exe") || ext_is(&m.path, "dll"))
+        .map(|m| m.path.as_str())
+        .collect();
+    if !helpers.is_empty() {
+        r.notes.push(format!(
+            "embedded Windows binaries that need Linux counterparts: {}",
+            helpers.join(", ")
+        ));
+    }
+    r.native_modules = native_modules(&dest);
+    r.features = Some(crate::js::scan(&dest));
+    r.next_steps.push(Step::new(
+        "bun",
+        format!(
+            "bun run <workspace>/{}/{}",
+            r.source_dir.clone().unwrap_or_default(),
+            graph
+                .entry
+                .as_deref()
+                .map_or_else(|| "<entry>".to_owned(), |e| format!("{e}.js"))
+        ),
+        "start the recovered program on Linux Bun to find what still needs porting",
+    ));
     Ok(r)
 }
 
@@ -586,5 +665,20 @@ mod tests {
             Some("@img/sharp-win32-x64")
         );
         assert_eq!(package_of("out/native/win32-x64/kimi-archive.node"), None);
+    }
+
+    #[test]
+    fn names_linux_counterparts() {
+        use super::linux_counterpart;
+        assert_eq!(
+            linux_counterpart("iroh.win32-x64-msvc-4dnd46dw.node").as_deref(),
+            Some("iroh.linux-x64-gnu")
+        );
+        assert_eq!(
+            linux_counterpart("node_modules/@img/sharp-win32-x64/lib/sharp-win32-x64.node")
+                .as_deref(),
+            Some("sharp-linux-x64")
+        );
+        assert_eq!(linux_counterpart("build/Release/pty.node"), None);
     }
 }

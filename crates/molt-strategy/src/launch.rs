@@ -40,6 +40,10 @@ impl AppMeta {
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
+        // Single-file JavaScript executables keep the runtime's own version
+        // resource; its product name says nothing about the program.
+        let runtime_names = ["Bun", "Deno", "Node.js", "node"];
+        let get = |key: &str| get(key).filter(|v| !runtime_names.contains(&v.as_str()));
         let name = get("ProductName")
             .or_else(|| get("FileDescription"))
             .unwrap_or_else(|| stem.clone());

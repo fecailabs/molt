@@ -197,7 +197,7 @@ fn tables(s: &mut String, d: &Dossier, api: &[ApiUse]) {
         );
         let _ = writeln!(s, "| Area | Functions | Linux |\n|---|---|---|");
         for (area, count) in &d.api_areas {
-            let linux = api.iter().find(|u| u.area == *area).map_or("", |u| u.linux);
+            let linux = crate::winapi::area_guidance(area);
             let _ = writeln!(s, "| {area} | {count} | {} |", cell(linux));
         }
     }

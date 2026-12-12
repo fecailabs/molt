@@ -12,6 +12,7 @@
 //! - a recommended Linux stack and a feature ledger to rewrite against.
 
 pub mod asar;
+pub mod bun;
 pub mod js;
 mod ledger;
 pub mod recover;
@@ -134,6 +135,14 @@ fn stacks(analysis: &Analysis) -> Vec<Stack> {
                 why: "smaller footprint if the main-process code is rewritten in Rust",
             },
         ],
+        Some((Family::WebRuntime, "bun")) => vec![Stack {
+            stack: "Bun for Linux running the recovered JavaScript (bun build --compile --target=bun-linux-x64 for a single binary)",
+            why: "the program is JavaScript; only Windows native modules and bundled .exe/.dll helpers need Linux builds",
+        }],
+        Some((Family::WebRuntime, "deno" | "node-sea" | "pkg")) => vec![Stack {
+            stack: "the same JavaScript on the Linux runtime (Deno, Node.js)",
+            why: "the program is JavaScript bundled into a runtime executable",
+        }],
         Some((Family::WebRuntime, "nwjs")) => vec![Stack {
             stack: "NW.js for Linux, or Electron",
             why: "the application is JavaScript",

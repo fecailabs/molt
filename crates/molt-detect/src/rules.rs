@@ -151,6 +151,30 @@ fn web_runtimes(ctx: &Context<'_>, out: &mut Vec<Detection>) {
     if ctx.has(Marker::NwJs) || ctx.imports_dll("nw.dll") {
         out.push(Detection::new(Family::WebRuntime, "nwjs", Medium).because("NW.js runtime"));
     }
+    if ctx.has_section(".bun") {
+        out.push(
+            Detection::new(Family::WebRuntime, "bun", High)
+                .because(".bun section with an embedded module graph (bun build --compile)"),
+        );
+    }
+    if ctx.has_in_overlay(Marker::DenoTrailer) || ctx.has(Marker::DenoTrailer) {
+        out.push(
+            Detection::new(Family::WebRuntime, "deno", Medium)
+                .because("deno compile payload trailer"),
+        );
+    }
+    if ctx.has(Marker::NodeSea) {
+        out.push(
+            Detection::new(Family::WebRuntime, "node-sea", High)
+                .because("Node.js single executable application fuse is set"),
+        );
+    }
+    if ctx.has(Marker::Pkg) {
+        out.push(
+            Detection::new(Family::WebRuntime, "pkg", Medium)
+                .because("vercel/pkg payload placeholder"),
+        );
+    }
     if ctx.has(Marker::Tauri) {
         let mut d = Detection::new(Family::WebRuntime, "tauri", Medium).because("Tauri runtime");
         if ctx.has(Marker::WebView2) {

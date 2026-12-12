@@ -878,6 +878,61 @@ const DLLS: &[(&str, &str, &str)] = &[
     ("msvbvm60", "vb6", "rewrite; no VB6 runtime on Linux"),
 ];
 
+/// General Linux guidance for each functional area.
+#[must_use]
+pub fn area_guidance(area: &str) -> &'static str {
+    match area {
+        "file-io" => "POSIX file I/O (open/read/write/rename) or GIO",
+        "file-watch" => "inotify(7) / GFileMonitor",
+        "paths" => "XDG base directories, /proc/self/exe, realpath(3)",
+        "process" => "posix_spawn/fork+exec, kill(2), pidfd; xdg-open for documents",
+        "threads" => "pthreads / std::thread",
+        "sync" => "pthread mutexes and condition variables, eventfd, futex-based primitives",
+        "memory" => "malloc/mmap/mprotect",
+        "dynamic-loading" => "dlopen/dlsym with .so plugins",
+        "time" => "clock_gettime, timerfd, toolkit timers",
+        "environment" => "getenv, uname, sysconf, /proc",
+        "errors" => "errno and strerror_r",
+        "locale" | "text" => "UTF-8 everywhere; iconv for legacy encodings; gettext",
+        "registry" => "a config file under $XDG_CONFIG_HOME (GKeyFile, QSettings, TOML)",
+        "secrets" => "libsecret (Secret Service) or KWallet",
+        "crypto" => "OpenSSL/GnuTLS/libsodium; getrandom(2); system CA store",
+        "network" => "BSD sockets with poll/epoll; getifaddrs; NetworkManager over D-Bus",
+        "http" => "libcurl, libsoup or reqwest",
+        "gui" | "gui-window" | "gui-event-loop" | "gui-widgets" | "gui-layout" => {
+            "GTK 4 or Qt 6 widgets, layouts and main loop"
+        }
+        "gui-dialogs" => "toolkit dialogs through xdg-desktop-portal",
+        "gui-menus" => "GMenu/GtkPopoverMenu or QMenu",
+        "gui-drawing" => "cairo + Pango or QPainter",
+        "gui-resources" => "bundled assets, icon themes, gettext catalogs",
+        "gui-tray" => "StatusNotifierItem (libayatana-appindicator, QSystemTrayIcon)",
+        "gui-input" => {
+            "toolkit input events; GlobalShortcuts portal; evdev/uinput with permissions"
+        }
+        "gui-theme" => "GTK CSS / Qt styles",
+        "clipboard" => "GdkClipboard / QClipboard (wl-clipboard on Wayland)",
+        "drag-and-drop" => "GtkDropTarget / Qt drag and drop",
+        "shell" => "GIO, xdg-utils, XDG user directories",
+        "com" => "native libraries in place of COM objects",
+        "services" => "systemd units and the systemd D-Bus API",
+        "power" => "the Inhibit portal / UPower",
+        "audio" => "PipeWire/PulseAudio, GStreamer or SDL2",
+        "graphics" => "Vulkan or OpenGL (EGL)",
+        "input" | "devices" => "SDL2, evdev, udev, hidapi",
+        "console" => "termios, isatty, ANSI escape sequences",
+        "logging" => "stderr, syslog or journald",
+        "printing" => "GtkPrintOperation / QPrinter (CUPS)",
+        "session" => "logind over D-Bus",
+        "input-method" => "IBus/Fcitx through the toolkit",
+        "debugging" => "libunwind / backtrace(3)",
+        "c-runtime" => "glibc / libstdc++",
+        "dotnet" => ".NET 8 on Linux",
+        "vb6" => "a rewrite; there is no VB6 runtime for Linux",
+        _ => "a Linux library with the same role",
+    }
+}
+
 fn normalize(name: &str) -> &str {
     // CreateFileW and CreateFileA both map to CreateFile.
     match name.strip_suffix(['A', 'W']) {
