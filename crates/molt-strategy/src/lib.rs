@@ -11,6 +11,7 @@ mod env;
 mod launch;
 pub mod payload;
 mod wine;
+pub mod zip;
 
 use std::path::Path;
 

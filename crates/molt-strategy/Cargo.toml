@@ -9,6 +9,8 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+crc32fast.workspace = true
+memchr.workspace = true
 molt-pe.workspace = true
 molt-detect.workspace = true
 miniz_oxide.workspace = true
