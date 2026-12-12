@@ -74,7 +74,8 @@ case_ installer-7z   "$fx/setup.exe"    installer wine   "molt-fixture [i]" i
 if [ -d "$work/out/molt-fixture" ]; then
     "$molt" package --json "$work/out/molt-fixture" --format tar -o "$work/pkg" > "$work/pkg.json"
     json "$work/pkg.json" 'r["result"]["size"] > 0'
-    tar tzf "$work/pkg/molt-fixture-1.0.0-linux.tar.gz" | grep -q 'molt-fixture/bin/molt-fixture'
+    tar tzf "$work/pkg/molt-fixture-1.0.0-linux.tar.gz" > "$work/pkg.list"
+    grep -q 'molt-fixture/bin/molt-fixture' "$work/pkg.list"
     "$molt" package --json "$work/out/molt-fixture" --format flatpak -o "$work/pkg" > "$work/flatpak.json"
     json "$work/flatpak.json" 'r["result"]["app_id"] == "local.molt.molt_fixture"'
 fi
