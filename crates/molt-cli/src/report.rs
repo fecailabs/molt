@@ -5,25 +5,23 @@ use std::io::Write;
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::input::InputInfo;
-
 /// Report format version. Bumped on breaking changes to the JSON layout.
 pub(crate) const SCHEMA: u32 = 1;
 
 #[derive(Debug, Serialize)]
-struct Envelope<'a, T: Serialize> {
+struct Envelope<'a, I: Serialize, T: Serialize> {
     schema: u32,
     molt: &'static str,
     command: &'static str,
-    input: &'a InputInfo,
+    input: &'a I,
     result: &'a T,
 }
 
 /// Writes `result` as a JSON report.
-pub(crate) fn json<T: Serialize>(
+pub(crate) fn json<I: Serialize, T: Serialize>(
     out: &mut impl Write,
     command: &'static str,
-    input: &InputInfo,
+    input: &I,
     result: &T,
 ) -> Result<()> {
     let envelope = Envelope {

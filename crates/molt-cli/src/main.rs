@@ -6,6 +6,7 @@
 mod convert;
 mod input;
 mod inspect;
+mod package;
 mod plan;
 mod report;
 
@@ -59,6 +60,20 @@ enum Command {
         #[arg(long)]
         overwrite: bool,
     },
+    /// Turn a bundle into a tarball, an AppImage or a Flatpak.
+    Package {
+        /// Path to the bundle directory.
+        bundle: PathBuf,
+        /// Output format.
+        #[arg(short, long, value_enum)]
+        format: package::Format,
+        /// Output directory (defaults to the bundle's parent).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Run the external build tool (appimagetool or flatpak-builder).
+        #[arg(long)]
+        build: bool,
+    },
     /// Smoke-test a converted bundle.
     Verify {
         /// Path to the bundle directory.
@@ -106,6 +121,20 @@ fn main() -> ExitCode {
                 }
             })
         }
+        Command::Package {
+            bundle,
+            format,
+            output,
+            build,
+        } => package::run(
+            bundle,
+            *format,
+            output.as_deref(),
+            *build,
+            cli.json,
+            &mut out,
+        )
+        .map(|()| ExitCode::SUCCESS),
         Command::Verify { .. } => Err(anyhow::anyhow!("this command is not available yet")),
     };
     let _ = out.flush();

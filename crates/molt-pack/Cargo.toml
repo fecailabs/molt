@@ -9,6 +9,8 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+crc32fast.workspace = true
+miniz_oxide.workspace = true
 molt-strategy.workspace = true
 png.workspace = true
 serde.workspace = true
