@@ -29,6 +29,18 @@ pub const I386: u16 = 0x014c;
 /// Machine value for `AArch64`.
 pub const ARM64: u16 = 0xaa64;
 
+/// An exported function: optional name and target.
+type ExportEntry = (Option<String>, Export);
+
+/// Target of an exported function for [`PeBuilder::exports`].
+#[derive(Debug, Clone)]
+pub enum Export {
+    /// Code at this RVA.
+    Code(u32),
+    /// Forwarded to `DLL.Function`.
+    Forward(&'static str),
+}
+
 /// An imported symbol for [`PeBuilder::import`].
 #[derive(Debug, Clone)]
 pub enum Sym {
@@ -64,6 +76,8 @@ pub struct PeBuilder {
     manifest: Option<String>,
     icon: bool,
     rcdata: Vec<(u16, Vec<u8>)>,
+    resources: Vec<(u16, u16, Vec<u8>)>,
+    exports: Option<(String, Vec<ExportEntry>)>,
     pdb: Option<String>,
     section_bytes: Vec<u8>,
     extra_sections: Vec<&'static str>,
@@ -93,6 +107,8 @@ impl PeBuilder {
             manifest: None,
             icon: false,
             rcdata: Vec::new(),
+            resources: Vec::new(),
+            exports: None,
             pdb: None,
             section_bytes: Vec::new(),
             extra_sections: Vec::new(),
@@ -169,6 +185,24 @@ impl PeBuilder {
         self
     }
 
+    /// Adds a resource of any type.
+    pub fn resource(mut self, kind: u16, name: u16, data: &[u8]) -> Self {
+        self.resources.push((kind, name, data.to_vec()));
+        self
+    }
+
+    /// Adds an export table: `(name, target)` per ordinal, in order.
+    pub fn exports(mut self, module: &str, functions: &[(Option<&str>, Export)]) -> Self {
+        self.exports = Some((
+            module.to_owned(),
+            functions
+                .iter()
+                .map(|(n, e)| (n.map(str::to_owned), e.clone()))
+                .collect(),
+        ));
+        self
+    }
+
     /// Adds an `RT_RCDATA` resource.
     pub fn rcdata(mut self, id: u16, data: &[u8]) -> Self {
         self.rcdata.push((id, data.to_vec()));
@@ -229,6 +263,9 @@ impl PeBuilder {
             let tree = build_resources(rva, &leaves);
             s.put(&tree);
             dirs[2] = (rva, tree.len() as u32);
+        }
+        if let Some((module, functions)) = &self.exports {
+            dirs[0] = write_exports(&mut s, module, functions);
         }
         if let Some(pdb) = &self.pdb {
             dirs[6] = write_debug(&mut s, pdb);
@@ -413,6 +450,9 @@ impl PeBuilder {
             leaves.push((3, 1, image));
             leaves.push((14, 1, group));
         }
+        for (kind, name, data) in &self.resources {
+            leaves.push((*kind, *name, data.clone()));
+        }
         for (id, data) in &self.rcdata {
             leaves.push((10, *id, data.clone()));
         }
@@ -505,6 +545,64 @@ fn write_clr(s: &mut Section, clr: &Clr) -> (u32, u32) {
     s.put(&h);
     s.put(&md);
     (header_rva, 72)
+}
+
+fn write_exports(
+    s: &mut Section,
+    module: &str,
+    functions: &[(Option<String>, Export)],
+) -> (u32, u32) {
+    s.align(4);
+    let dir = s.rva();
+    let n = functions.len() as u32;
+    let named: Vec<(usize, &String)> = functions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (name, _))| name.as_ref().map(|n| (i, n)))
+        .collect();
+    // Layout: directory (40), functions (4n), names (4m), ordinals (2m),
+    // then strings. Forwarder strings must sit inside the directory range.
+    let functions_rva = dir + 40;
+    let names_rva = functions_rva + 4 * n;
+    let ordinals_rva = names_rva + 4 * named.len() as u32;
+    let mut strings: Vec<u8> = Vec::new();
+    let strings_rva = ordinals_rva + 2 * named.len() as u32;
+    let mut put_str = |text: &str| {
+        let rva = strings_rva + strings.len() as u32;
+        strings.extend_from_slice(text.as_bytes());
+        strings.push(0);
+        rva
+    };
+    let module_rva = put_str(module);
+    let name_rvas: Vec<u32> = named.iter().map(|(_, n)| put_str(n)).collect();
+    let targets: Vec<u32> = functions
+        .iter()
+        .map(|(_, e)| match e {
+            Export::Code(rva) => *rva,
+            Export::Forward(f) => put_str(f),
+        })
+        .collect();
+    let mut d = [0_u8; 40];
+    d[12..16].copy_from_slice(&module_rva.to_le_bytes());
+    d[16..20].copy_from_slice(&1_u32.to_le_bytes());
+    d[20..24].copy_from_slice(&n.to_le_bytes());
+    d[24..28].copy_from_slice(&(named.len() as u32).to_le_bytes());
+    d[28..32].copy_from_slice(&functions_rva.to_le_bytes());
+    d[32..36].copy_from_slice(&names_rva.to_le_bytes());
+    d[36..40].copy_from_slice(&ordinals_rva.to_le_bytes());
+    s.put(&d);
+    for t in &targets {
+        s.put(&t.to_le_bytes());
+    }
+    for r in &name_rvas {
+        s.put(&r.to_le_bytes());
+    }
+    for (i, _) in &named {
+        s.put(&(*i as u16).to_le_bytes());
+    }
+    s.put(&strings);
+    let size = s.rva() - dir;
+    (dir, size)
 }
 
 fn write_debug(s: &mut Section, pdb: &str) -> (u32, u32) {

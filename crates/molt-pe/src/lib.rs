@@ -10,11 +10,13 @@
 
 mod clr;
 mod debug;
+mod exports;
 mod headers;
 mod imports;
 mod read;
 mod resources;
 mod summary;
+mod ui;
 mod version;
 
 use std::ops::Range;
@@ -23,6 +25,7 @@ use serde::Serialize;
 use thiserror::Error;
 
 pub use clr::{ClrFlags, ClrInfo};
+pub use exports::{Export, Exports};
 pub use headers::{
     CoffHeader, DataDirectory, DirectoryEntry, DllCharacteristics, FileCharacteristics, Machine,
     OptionalHeader, PeKind, Section, Subsystem,
@@ -30,6 +33,7 @@ pub use headers::{
 pub use imports::{Import, ImportedSymbol};
 pub use resources::{Resource, ResourceId, ResourceType};
 pub use summary::{ManifestSummary, OverlaySummary, SectionSummary, Summary, entropy};
+pub use ui::{Control, Dialog, Menu, MenuItem, UiResources, UiString};
 pub use version::VersionInfo;
 
 use read::{Bytes, to_usize};
@@ -215,6 +219,25 @@ impl<'a> Image<'a> {
     /// Returns an error if either table is malformed.
     pub fn imports(&self) -> Result<Vec<Import>> {
         imports::parse(self)
+    }
+
+    /// Parses the export table, if the image has one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the export directory is malformed.
+    pub fn exports(&self) -> Result<Option<Exports>> {
+        exports::parse(self)
+    }
+
+    /// Parses string tables, menus and dialog templates.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the resource tree is malformed. Individual
+    /// malformed menus or dialogs are skipped.
+    pub fn ui_resources(&self) -> Result<UiResources> {
+        ui::parse(self)
     }
 
     /// Parses the CLR (.NET) header, if the image has one.
