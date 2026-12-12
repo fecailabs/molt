@@ -223,3 +223,42 @@ fn tauri_is_explained() {
     let p = plan_at(&data, Path::new("t.exe"));
     assert!(p.rejected[0].reason.contains("cargo tauri build"));
 }
+
+#[test]
+fn chromium_apps_under_wine_get_no_dxvk() {
+    use molt_strategy::Wine;
+    // Electron imports Direct3D for ANGLE; that must not pull in DXVK.
+    let data = PeBuilder::new()
+        .section_bytes(b"ELECTRON_RUN_AS_NODE\0electron.asar\0")
+        .import("d3d11.dll", &[Sym::Name("D3D11CreateDevice")])
+        .import("d3d12.dll", &[Sym::Name("D3D12CreateDevice")])
+        .build();
+    let image = Image::parse(&data).unwrap();
+    let analysis = analyze(&image);
+    let env = Environment::with_tools(&["wine", "umu-run"]);
+    let cfg = Wine::config(&Subject {
+        path: Path::new("app.exe"),
+        image: &image,
+        analysis: &analysis,
+        env: &env,
+        app_dir: None,
+    });
+    assert_eq!(cfg.verbs, Vec::<&str>::new());
+    assert!(!cfg.dxvk && !cfg.vkd3d && !cfg.proton);
+
+    // A CEF host is treated the same way.
+    let data = PeBuilder::new()
+        .import("libcef.dll", &[Sym::Name("cef_initialize")])
+        .import("d3d11.dll", &[Sym::Name("D3D11CreateDevice")])
+        .build();
+    let image = Image::parse(&data).unwrap();
+    let analysis = analyze(&image);
+    let cfg = Wine::config(&Subject {
+        path: Path::new("app.exe"),
+        image: &image,
+        analysis: &analysis,
+        env: &env,
+        app_dir: None,
+    });
+    assert!(!cfg.dxvk);
+}

@@ -204,6 +204,23 @@ fn check_program(bundle: &Path, manifest: &Value) -> Check {
 }
 
 /// Executables the runner needs, with a reason.
+/// Tools that improve the result but are not needed to start.
+fn optional_tools(meta: &BundleMeta) -> Vec<(String, &'static str)> {
+    let d = &meta.runner_details;
+    if meta.runner == "wine"
+        && d.get("verbs")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+    {
+        vec![(
+            "winetricks".into(),
+            "installs the recommended prefix components",
+        )]
+    } else {
+        Vec::new()
+    }
+}
+
 fn runtime_tools(meta: &BundleMeta) -> Vec<(String, &'static str)> {
     let d = &meta.runner_details;
     let flag = |k: &str| d.get(k).and_then(Value::as_bool).unwrap_or(false);
@@ -249,13 +266,15 @@ fn on_path(tool: &str) -> bool {
 }
 
 fn check_runtime(meta: &BundleMeta, env: &Environment) -> Vec<Check> {
-    runtime_tools(meta)
-        .into_iter()
-        .map(|(tool, why)| {
+    let required = runtime_tools(meta).into_iter().map(|t| (t, Status::Fail));
+    let optional = optional_tools(meta).into_iter().map(|t| (t, Status::Warn));
+    required
+        .chain(optional)
+        .map(|((tool, why), missing)| {
             let found = env.has(&tool) || on_path(&tool);
             Check {
                 name: "runtime",
-                status: if found { Status::Pass } else { Status::Fail },
+                status: if found { Status::Pass } else { missing },
                 detail: if found {
                     format!("{tool} found ({why})")
                 } else {

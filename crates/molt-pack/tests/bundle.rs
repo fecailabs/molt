@@ -292,3 +292,47 @@ fn every_runner_renders_valid_shell() {
         shellcheck(&bundle.launcher);
     }
 }
+
+#[test]
+fn wine_launcher_runs_without_winetricks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("bundle");
+    let app = app("Demo");
+    let launch = wine_launch(vec!["vcrun2022"], false);
+    let info = payload_info();
+    let bundle = write(&root, &spec(&app, &launch, &info)).unwrap();
+    fs::create_dir_all(payload_dir(&root).join("sub dir")).unwrap();
+    let fakes = tmp.path().join("fakes");
+    fs::create_dir(&fakes).unwrap();
+    let log = tmp.path().join("log");
+    script(
+        &fakes.join("wine"),
+        &format!("echo \"wine $*\" >> {}", log.display()),
+    );
+    // Only the fake wine and basic utilities are on PATH.
+    for tool in ["readlink", "dirname", "mkdir", "touch"] {
+        let real = Command::new("sh")
+            .arg("-c")
+            .arg(format!("command -v {tool}"))
+            .output()
+            .unwrap();
+        let real = String::from_utf8(real.stdout).unwrap();
+        std::os::unix::fs::symlink(real.trim(), fakes.join(tool)).unwrap();
+    }
+    let out = Command::new(&bundle.launcher)
+        .env("PATH", &fakes)
+        .env("HOME", tmp.path().join("home"))
+        .env_remove("XDG_DATA_HOME")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("winetricks not found; skipping vcrun2022")
+    );
+    let log = fs::read_to_string(&log).unwrap();
+    assert!(log.contains("wine My App.exe --fixed"), "{log}");
+}

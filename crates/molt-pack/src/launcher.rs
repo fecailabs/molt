@@ -124,7 +124,17 @@ fn wine(s: &mut String, cfg: &WineConfig, program: &str, args: &str) {
     );
     if !cfg.verbs.is_empty() {
         let verbs: Vec<String> = cfg.verbs.iter().map(|v| quote(v)).collect();
-        let _ = writeln!(s, "  winetricks --unattended {}", verbs.join(" "));
+        // Verbs improve compatibility but are not required to start.
+        let _ = writeln!(
+            s,
+            "  if command -v winetricks >/dev/null 2>&1; then\n    \
+             winetricks --unattended {} || echo \"molt: winetricks failed; continuing\" >&2\n  \
+             else\n    \
+             echo \"molt: winetricks not found; skipping {}\" >&2\n  \
+             fi",
+            verbs.join(" "),
+            cfg.verbs.join(" ")
+        );
     }
     s.push_str("  touch -- \"$WINEPREFIX/.molt-ready\"\nfi\n");
     let _ = writeln!(s, "exec \"$wine\" {program}{args} \"$@\"");

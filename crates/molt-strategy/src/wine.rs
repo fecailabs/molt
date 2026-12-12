@@ -18,6 +18,7 @@ impl Wine {
     fn wants_proton(subject: &Subject<'_>) -> bool {
         let a = subject.analysis;
         subject.env.has("umu-run")
+            && !is_chromium(subject)
             && (a.is(Family::GameEngine)
                 || a.graphics.iter().any(|g| {
                     matches!(
@@ -34,11 +35,15 @@ impl Wine {
         let graphics = &subject.analysis.graphics;
         let proton = Self::wants_proton(subject);
         let mut verbs: BTreeSet<&'static str> = verbs_for(&imports);
+        // Chromium-based programs import Direct3D for ANGLE but render fine
+        // with Wine's own implementation; DXVK/VKD3D are for games.
+        let chromium = is_chromium(subject);
         // Proton ships DXVK and VKD3D-Proton; plain Wine needs them installed.
-        let dxvk = graphics
-            .iter()
-            .any(|g| matches!(g, GraphicsApi::D3d9 | GraphicsApi::D3d11));
-        let vkd3d = graphics.contains(&GraphicsApi::D3d12);
+        let dxvk = !chromium
+            && graphics
+                .iter()
+                .any(|g| matches!(g, GraphicsApi::D3d9 | GraphicsApi::D3d11));
+        let vkd3d = !chromium && graphics.contains(&GraphicsApi::D3d12);
         if !proton {
             if dxvk {
                 verbs.insert("dxvk");
@@ -64,6 +69,16 @@ impl Wine {
             dll_overrides: vec!["winemenubuilder.exe=d".to_owned()],
         }
     }
+}
+
+/// Whether the program embeds Chromium: Electron, NW.js or CEF.
+fn is_chromium(subject: &Subject<'_>) -> bool {
+    subject.analysis.is(Family::WebRuntime)
+        || subject.image.imports().is_ok_and(|imports| {
+            imports
+                .iter()
+                .any(|i| i.dll.eq_ignore_ascii_case("libcef.dll"))
+        })
 }
 
 /// The Windows .NET runtime a managed program needs inside the prefix.
