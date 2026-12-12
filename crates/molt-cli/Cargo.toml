@@ -13,6 +13,7 @@ name = "molt"
 path = "src/main.rs"
 
 [dependencies]
+tempfile.workspace = true
 molt-pe.workspace = true
 molt-detect.workspace = true
 molt-strategy.workspace = true

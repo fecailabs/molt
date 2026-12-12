@@ -1,7 +1,8 @@
 //! `molt` command-line interface.
 //!
 //! Exit status: 0 on success, 1 on error, 2 on invalid usage, 3 when the
-//! input cannot be converted (see the blockers in `molt plan`).
+//! input cannot be converted (see the blockers in `molt plan`), 4 when
+//! `molt verify` finds a problem.
 
 mod convert;
 mod input;
@@ -9,6 +10,7 @@ mod inspect;
 mod package;
 mod plan;
 mod report;
+mod verify;
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -74,10 +76,19 @@ enum Command {
         #[arg(long)]
         build: bool,
     },
-    /// Smoke-test a converted bundle.
+    /// Check a bundle and smoke-test it.
     Verify {
         /// Path to the bundle directory.
         bundle: PathBuf,
+        /// Seconds to let the program run before the test stops it.
+        #[arg(long, default_value_t = 30)]
+        timeout: u64,
+        /// Only run the static checks.
+        #[arg(long = "static")]
+        static_only: bool,
+        /// Arguments passed to the program during the smoke test.
+        #[arg(last = true)]
+        args: Vec<String>,
     },
 }
 
@@ -135,7 +146,27 @@ fn main() -> ExitCode {
             &mut out,
         )
         .map(|()| ExitCode::SUCCESS),
-        Command::Verify { .. } => Err(anyhow::anyhow!("this command is not available yet")),
+        Command::Verify {
+            bundle,
+            timeout,
+            static_only,
+            args,
+        } => verify::check_bundle(bundle).and_then(|()| {
+            let opts = verify::Options {
+                bundle,
+                timeout: std::time::Duration::from_secs(*timeout),
+                static_only: *static_only,
+                args,
+                json: cli.json,
+            };
+            verify::run(&opts, &mut out).map(|ok| {
+                if ok {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::from(verify::EXIT_FAILED)
+                }
+            })
+        }),
     };
     let _ = out.flush();
     match result {
