@@ -24,6 +24,12 @@ pub struct PayloadInfo {
     pub files: usize,
     /// Symbolic links that were skipped.
     pub skipped_links: Vec<String>,
+    /// Strategy that converted the program found inside an installer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nested: Option<String>,
+    /// Icon (`.ico`) of the program, when it is not the input itself.
+    #[serde(skip)]
+    pub icon: Option<Vec<u8>>,
 }
 
 /// DLLs that ship with Windows (or Wine) and never live next to an app.
@@ -160,6 +166,8 @@ pub fn copy(subject: &Subject<'_>, dest: &Path) -> Result<PayloadInfo> {
             exe: exe_name.to_string_lossy().into_owned(),
             files: 1,
             skipped_links: Vec::new(),
+            nested: None,
+            icon: None,
         });
     }
 
@@ -178,6 +186,8 @@ pub fn copy(subject: &Subject<'_>, dest: &Path) -> Result<PayloadInfo> {
         exe: portable(exe_rel),
         files: 0,
         skipped_links: Vec::new(),
+        nested: None,
+        icon: None,
     };
     copy_tree(&root_abs, &root_abs, dest, &mut info)?;
     Ok(info)
@@ -196,6 +206,8 @@ pub fn copy_dir(src: &Path, dest: &Path) -> Result<(usize, Vec<String>)> {
         exe: String::new(),
         files: 0,
         skipped_links: Vec::new(),
+        nested: None,
+        icon: None,
     };
     fs::create_dir_all(dest)?;
     let root = fs::canonicalize(src)?;

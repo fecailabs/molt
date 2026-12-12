@@ -368,6 +368,8 @@ impl Strategy for DotNet {
                         exe: String::new(),
                         files: 0,
                         skipped_links: Vec::new(),
+                        nested: None,
+                        icon: None,
                     }
                 };
                 let n = bundle::extract(subject.image.data(), &manifest, dest)?;

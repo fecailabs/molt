@@ -166,6 +166,8 @@ impl Strategy for Web {
                     exe: format!("resources/{entry}"),
                     files,
                     skipped_links,
+                    nested: None,
+                    icon: None,
                 };
                 let runner = Runner::Electron {
                     version: electron_version(subject.image.data()),
@@ -210,6 +212,8 @@ impl Strategy for Web {
                     exe: program.clone(),
                     files,
                     skipped_links,
+                    nested: None,
+                    icon: None,
                 };
                 let runner = Runner::Engine {
                     binary: "nw".into(),

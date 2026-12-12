@@ -280,6 +280,8 @@ impl Strategy for Engine {
             exe: program.clone(),
             files: 1,
             skipped_links: Vec::new(),
+            nested: None,
+            icon: None,
         };
         let launch = Launch {
             runner,

@@ -9,6 +9,7 @@
 pub mod dotnet;
 mod engine;
 mod env;
+mod installer;
 pub mod java;
 mod launch;
 pub mod payload;
@@ -27,6 +28,7 @@ use thiserror::Error;
 pub use dotnet::DotNet;
 pub use engine::Engine;
 pub use env::{Environment, KNOWN_TOOLS};
+pub use installer::Installer;
 pub use java::Java;
 pub use launch::{AppMeta, Launch, Runner, WineConfig, slug};
 pub use payload::PayloadInfo;
@@ -208,7 +210,7 @@ pub trait Strategy: Sync {
 /// Every built-in strategy, most specific first.
 #[must_use]
 pub fn registry() -> Vec<&'static dyn Strategy> {
-    vec![&DotNet, &Web, &Java, &Python, &Engine, &Wine]
+    vec![&Installer, &DotNet, &Web, &Java, &Python, &Engine, &Wine]
 }
 
 /// Looks a strategy up by identifier.
@@ -238,9 +240,9 @@ impl Plan {
 
 /// Evaluates every strategy and ranks the candidates.
 ///
-/// Candidates are ordered by [`Tier`], then by whether their conversion-time
-/// tools are present, then by registry order. A blocked subject produces no
-/// candidates.
+/// Candidates whose conversion-time tools are present come first; within
+/// that, the more native [`Tier`] wins, then registry order. A blocked
+/// subject produces no candidates.
 #[must_use]
 pub fn plan(subject: &Subject<'_>) -> Plan {
     let app = AppMeta::from_image(subject.path, subject.image);
@@ -264,7 +266,7 @@ pub fn plan(subject: &Subject<'_>) -> Plan {
         }
     }
     // Stable sort keeps registry order for ties.
-    candidates.sort_by_key(|c| (c.tier, !c.can_convert()));
+    candidates.sort_by_key(|c| (!c.can_convert(), c.tier));
     Plan {
         app,
         candidates,

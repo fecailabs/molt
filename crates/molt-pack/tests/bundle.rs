@@ -46,6 +46,8 @@ fn payload_info() -> PayloadInfo {
         exe: "sub dir/My App.exe".into(),
         files: 1,
         skipped_links: vec![],
+        nested: None,
+        icon: None,
     }
 }
 

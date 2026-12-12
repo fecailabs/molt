@@ -629,6 +629,8 @@ impl Strategy for Python {
             exe: "molt_main.py".into(),
             files,
             skipped_links: Vec::new(),
+            nested: None,
+            icon: None,
         };
         let launch = Launch {
             runner: Runner::Python {

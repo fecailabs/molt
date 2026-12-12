@@ -129,7 +129,10 @@ fn build(
             .unwrap_or_default(),
         launch: &launch,
         payload: &payload,
-        icon: subject.image.icon().ok().flatten(),
+        icon: payload
+            .icon
+            .clone()
+            .or_else(|| subject.image.icon().ok().flatten()),
     };
     let bundle = molt_pack::write(staging, &spec)?;
     Ok((bundle, payload))
