@@ -6,7 +6,7 @@
 //! known fatal error or exits with an error fails.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -20,6 +20,7 @@ use molt_strategy::Environment;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::display::{self, VirtualDisplay};
 use crate::report;
 
 /// Exit status when a check fails.
@@ -47,6 +48,8 @@ struct Check {
 struct Verdict<'a> {
     passed: bool,
     checks: &'a [Check],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    screenshot: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -58,6 +61,8 @@ pub(crate) struct Options<'a> {
     pub(crate) bundle: &'a Path,
     pub(crate) timeout: Duration,
     pub(crate) static_only: bool,
+    pub(crate) visible: bool,
+    pub(crate) screenshot: Option<&'a Path>,
     pub(crate) args: &'a [String],
     pub(crate) json: bool,
 }
@@ -73,7 +78,7 @@ pub(crate) fn run(opts: &Options<'_>, out: &mut impl Write) -> Result<bool> {
                 status: Status::Fail,
                 detail: e.to_string(),
             });
-            return finish(opts, &checks, out);
+            return finish(opts, &checks, None, out);
         }
     };
     checks.push(Check {
@@ -89,6 +94,7 @@ pub(crate) fn run(opts: &Options<'_>, out: &mut impl Write) -> Result<bool> {
     checks.extend(check_runtime(&meta, &env));
 
     let ready = checks.iter().all(|c| c.status != Status::Fail);
+    let mut screenshot = None;
     if opts.static_only {
         checks.push(Check {
             name: "smoke-test",
@@ -96,7 +102,9 @@ pub(crate) fn run(opts: &Options<'_>, out: &mut impl Write) -> Result<bool> {
             detail: "skipped (--static)".into(),
         });
     } else if ready {
-        checks.push(smoke_test(&launcher, &meta, &env, opts));
+        let (result, shot) = smoke_test(&launcher, &meta, opts);
+        checks.push(result);
+        screenshot = shot;
     } else {
         checks.push(Check {
             name: "smoke-test",
@@ -104,10 +112,15 @@ pub(crate) fn run(opts: &Options<'_>, out: &mut impl Write) -> Result<bool> {
             detail: "skipped because a static check failed".into(),
         });
     }
-    finish(opts, &checks, out)
+    finish(opts, &checks, screenshot.as_deref(), out)
 }
 
-fn finish(opts: &Options<'_>, checks: &[Check], out: &mut impl Write) -> Result<bool> {
+fn finish(
+    opts: &Options<'_>,
+    checks: &[Check],
+    screenshot: Option<&str>,
+    out: &mut impl Write,
+) -> Result<bool> {
     let passed = checks.iter().all(|c| c.status != Status::Fail);
     if opts.json {
         let bundle = opts.bundle.display().to_string();
@@ -115,7 +128,11 @@ fn finish(opts: &Options<'_>, checks: &[Check], out: &mut impl Write) -> Result<
             out,
             "verify",
             &Subject { bundle: &bundle },
-            &Verdict { passed, checks },
+            &Verdict {
+                passed,
+                checks,
+                screenshot,
+            },
         )?;
     } else {
         for c in checks {
@@ -126,6 +143,9 @@ fn finish(opts: &Options<'_>, checks: &[Check], out: &mut impl Write) -> Result<
                 Status::Skip => "skip",
             };
             writeln!(out, "{tag}  {:<12} {}", c.name, c.detail)?;
+        }
+        if let Some(path) = screenshot {
+            writeln!(out, "shot  {path}")?;
         }
         writeln!(
             out,
@@ -317,44 +337,44 @@ fn fatal_patterns(runner: &str) -> &'static [&'static str] {
     }
 }
 
-fn smoke_test(launcher: &Path, meta: &BundleMeta, env: &Environment, opts: &Options<'_>) -> Check {
+/// Result of the smoke test and the screenshot it saved, if any.
+fn smoke_test(launcher: &Path, meta: &BundleMeta, opts: &Options<'_>) -> (Check, Option<String>) {
     let name = "smoke-test";
     let data_home = match tempfile::Builder::new().prefix("molt-verify-").tempdir() {
         Ok(d) => d,
         Err(e) => {
-            return Check {
-                name,
-                status: Status::Warn,
-                detail: format!("cannot create a scratch data directory: {e}"),
-            };
+            let detail = format!("cannot create a scratch data directory: {e}");
+            return (check(name, Status::Warn, detail), None);
         }
     };
-    let headless =
-        std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none();
-    let mut cmd = if meta.gui && headless && env.has("xvfb-run") {
-        let mut c = Command::new("xvfb-run");
-        c.arg("-a").arg(launcher);
-        c
-    } else {
-        Command::new(launcher)
-    };
+    // GUI programs get a private X server so nothing opens on the user's
+    // screen and the window can be captured.
+    let display = (meta.gui && !opts.visible)
+        .then(VirtualDisplay::start)
+        .flatten();
+    let mut cmd = Command::new(launcher);
+    if let Some(d) = &display {
+        cmd.env("DISPLAY", d.name()).env_remove("WAYLAND_DISPLAY");
+    }
     cmd.args(opts.args)
         .env("XDG_DATA_HOME", data_home.path())
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
         .process_group(0);
-    let child = match cmd.spawn() {
-        Ok(c) => c,
+    let shot = opts
+        .screenshot
+        .map_or_else(|| data_home.path().join("screen.png"), Path::to_path_buf);
+    let mut captured = false;
+    let outcome = match supervise(&mut cmd, data_home.path(), opts.timeout, &mut || {
+        if let Some(d) = &display {
+            captured = d.screenshot(&shot);
+        }
+    }) {
+        Ok(o) => o,
         Err(e) => {
-            return Check {
-                name,
-                status: Status::Fail,
-                detail: format!("could not start the launcher: {e}"),
-            };
+            let detail = format!("could not start the launcher: {e}");
+            return (check(name, Status::Fail, detail), None);
         }
     };
-    let outcome = supervise(child, opts.timeout);
     if meta.runner == "wine" {
         // Stop the Wine server of the scratch prefix.
         let _ = Command::new("wineserver")
@@ -367,12 +387,34 @@ fn smoke_test(launcher: &Path, meta: &BundleMeta, env: &Environment, opts: &Opti
             .stderr(Stdio::null())
             .status();
     }
-    judge(
+    drop(display);
+    let mut result = judge(
         &outcome,
         fatal_patterns(&meta.runner),
         opts.timeout,
         meta.gui,
-    )
+    );
+    if meta.gui && !opts.visible && outcome.timed_out && !captured {
+        result
+            .detail
+            .push_str("; no screenshot (Xvfb or ImageMagick import is missing)");
+    }
+    if captured && result.status == Status::Pass && display::is_blank(&shot) == Some(true) {
+        result.status = Status::Warn;
+        result
+            .detail
+            .push_str("; the screen stayed blank, so the window may not have drawn");
+    }
+    let saved = (captured && opts.screenshot.is_some()).then(|| shot.display().to_string());
+    (result, saved)
+}
+
+fn check(name: &'static str, status: Status, detail: String) -> Check {
+    Check {
+        name,
+        status,
+        detail,
+    }
 }
 
 struct Outcome {
@@ -382,25 +424,28 @@ struct Outcome {
     stderr: String,
 }
 
-fn drain(mut r: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
-        let mut buf = Vec::new();
-        let mut chunk = [0_u8; 8192];
-        while let Ok(n) = r.read(&mut chunk) {
-            if n == 0 {
-                break;
-            }
-            if buf.len() < MAX_OUTPUT {
-                buf.extend_from_slice(chunk.get(..n).unwrap_or_default());
-            }
-        }
-        buf
-    })
+/// Reads at most [`MAX_OUTPUT`] bytes of a captured stream, keeping the end.
+fn tail_of(path: &Path) -> String {
+    let data = fs::read(path).unwrap_or_default();
+    let start = data.len().saturating_sub(MAX_OUTPUT);
+    String::from_utf8_lossy(data.get(start..).unwrap_or_default()).into_owned()
 }
 
-fn supervise(mut child: Child, timeout: Duration) -> Outcome {
-    let stdout = child.stdout.take().map(drain);
-    let stderr = child.stderr.take().map(drain);
+/// Waits for the program, stopping it after `timeout`. Output goes to
+/// files rather than pipes: Windows programs under Wine (Node.js among
+/// them) cannot always use pipe handles as their standard streams.
+fn supervise(
+    cmd: &mut Command,
+    logs: &Path,
+    timeout: Duration,
+    before_kill: &mut dyn FnMut(),
+) -> std::io::Result<Outcome> {
+    let out_path = logs.join("stdout.log");
+    let err_path = logs.join("stderr.log");
+    let mut child = cmd
+        .stdout(fs::File::create(&out_path)?)
+        .stderr(fs::File::create(&err_path)?)
+        .spawn()?;
     let start = Instant::now();
     let mut timed_out = false;
     let exit = loop {
@@ -408,6 +453,7 @@ fn supervise(mut child: Child, timeout: Duration) -> Outcome {
             Ok(Some(status)) => break status.code(),
             Ok(None) if start.elapsed() >= timeout => {
                 timed_out = true;
+                before_kill();
                 kill_group(&child);
                 let _ = child.wait();
                 break None;
@@ -416,17 +462,12 @@ fn supervise(mut child: Child, timeout: Duration) -> Outcome {
             Err(_) => break None,
         }
     };
-    let collect = |h: Option<thread::JoinHandle<Vec<u8>>>| {
-        h.and_then(|h| h.join().ok())
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-            .unwrap_or_default()
-    };
-    Outcome {
+    Ok(Outcome {
         exit,
         timed_out,
-        stdout: collect(stdout),
-        stderr: collect(stderr),
-    }
+        stdout: tail_of(&out_path),
+        stderr: tail_of(&err_path),
+    })
 }
 
 /// Terminates the launcher's process group, then kills what is left.

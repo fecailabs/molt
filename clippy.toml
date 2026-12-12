@@ -1,1 +1,1 @@
-doc-valid-idents = ["PyInstaller", "CArchive", "JavaFX", "NuGet", "WinForms", "AppImage", "DirectX", "CPython", "..",]
+doc-valid-idents = ["PyInstaller", "CArchive", "JavaFX", "NuGet", "WinForms", "AppImage", "DirectX", "CPython", "ImageMagick", "..",]

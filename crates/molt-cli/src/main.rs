@@ -5,6 +5,7 @@
 //! `molt verify` finds a problem.
 
 mod convert;
+mod display;
 mod input;
 mod inspect;
 mod package;
@@ -86,6 +87,12 @@ enum Command {
         /// Only run the static checks.
         #[arg(long = "static")]
         static_only: bool,
+        /// Run GUI programs on the real display instead of a private Xvfb.
+        #[arg(long)]
+        visible: bool,
+        /// Save a screenshot of the program's screen (Xvfb only).
+        #[arg(long, value_name = "FILE")]
+        screenshot: Option<PathBuf>,
         /// Arguments passed to the program during the smoke test.
         #[arg(last = true)]
         args: Vec<String>,
@@ -150,12 +157,16 @@ fn main() -> ExitCode {
             bundle,
             timeout,
             static_only,
+            visible,
+            screenshot,
             args,
         } => verify::check_bundle(bundle).and_then(|()| {
             let opts = verify::Options {
                 bundle,
                 timeout: std::time::Duration::from_secs(*timeout),
                 static_only: *static_only,
+                visible: *visible,
+                screenshot: screenshot.as_deref(),
                 args,
                 json: cli.json,
             };

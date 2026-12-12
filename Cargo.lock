@@ -308,6 +308,7 @@ dependencies = [
  "molt-pe",
  "molt-strategy",
  "molt-testkit",
+ "png",
  "serde",
  "serde_json",
  "sha2",
