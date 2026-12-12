@@ -15,6 +15,7 @@ molt-pe = { path = "crates/molt-pe", version = "0.1.0" }
 molt-detect = { path = "crates/molt-detect", version = "0.1.0" }
 molt-strategy = { path = "crates/molt-strategy", version = "0.1.0" }
 molt-pack = { path = "crates/molt-pack", version = "0.1.0" }
+molt-recover = { path = "crates/molt-recover", version = "0.1.0" }
 molt-testkit = { path = "crates/molt-testkit" }
 
 aho-corasick = "1"

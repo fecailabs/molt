@@ -306,6 +306,7 @@ dependencies = [
  "molt-detect",
  "molt-pack",
  "molt-pe",
+ "molt-recover",
  "molt-strategy",
  "molt-testkit",
  "png",
@@ -350,6 +351,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "molt-recover"
+version = "0.1.0"
+dependencies = [
+ "molt-detect",
+ "molt-pack",
+ "molt-pe",
+ "molt-strategy",
+ "molt-testkit",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "molt-strategy"
 version = "0.1.0"
 dependencies = [
@@ -361,6 +377,7 @@ dependencies = [
  "molt-testkit",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
 ]

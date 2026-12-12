@@ -4,8 +4,10 @@
 //! input cannot be converted (see the blockers in `molt plan`), 4 when
 //! `molt verify` finds a problem.
 
+mod bundle;
 mod convert;
 mod display;
+mod dossier;
 mod input;
 mod inspect;
 mod package;
@@ -63,6 +65,51 @@ enum Command {
         #[arg(long)]
         overwrite: bool,
     },
+    /// Build a reconstruction dossier for rewriting the program for Linux:
+    /// recovered code, UI resources, Windows API map and feature ledger.
+    Dossier {
+        /// Path to the executable or installer.
+        input: PathBuf,
+        /// Workspace directory to write.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Application directory, if the program needs files next to it.
+        #[arg(long)]
+        app_dir: Option<PathBuf>,
+        /// Replace an existing dossier workspace.
+        #[arg(long)]
+        overwrite: bool,
+    },
+    /// Wrap a native Linux build (for example a rewrite) in a bundle that
+    /// `molt package` can turn into an AppImage, tarball or Flatpak.
+    Bundle {
+        /// Directory holding the Linux build.
+        dir: PathBuf,
+        /// Entry point inside the directory, e.g. `bin/app`.
+        #[arg(long)]
+        exec: String,
+        /// Display name.
+        #[arg(long)]
+        name: String,
+        /// Version.
+        #[arg(long)]
+        version: Option<String>,
+        /// One-line description.
+        #[arg(long)]
+        comment: Option<String>,
+        /// PNG icon.
+        #[arg(long)]
+        icon: Option<PathBuf>,
+        /// The program runs in a terminal.
+        #[arg(long)]
+        console: bool,
+        /// Directory that receives the bundle.
+        #[arg(short, long, default_value = "out")]
+        output: PathBuf,
+        /// Replace an existing bundle with the same id.
+        #[arg(long)]
+        overwrite: bool,
+    },
     /// Turn a bundle into a tarball, an AppImage or a Flatpak.
     Package {
         /// Path to the bundle directory.
@@ -99,23 +146,19 @@ enum Command {
     },
 }
 
-fn main() -> ExitCode {
-    let cli = Cli::parse();
-    let stdout = io::stdout();
-    let mut out = stdout.lock();
-    let result = match &cli.command {
+fn dispatch(cli: &Cli, out: &mut impl Write) -> anyhow::Result<ExitCode> {
+    match &cli.command {
         Command::Inspect { input } => {
-            inspect::run(input, cli.json, &mut out).map(|()| ExitCode::SUCCESS)
+            inspect::run(input, cli.json, out).map(|()| ExitCode::SUCCESS)
         }
-        Command::Plan { input, app_dir } => {
-            plan::run(input, app_dir.as_deref(), cli.json, &mut out).map(|ok| {
+        Command::Plan { input, app_dir } => plan::run(input, app_dir.as_deref(), cli.json, out)
+            .map(|ok| {
                 if ok {
                     ExitCode::SUCCESS
                 } else {
                     ExitCode::from(plan::EXIT_BLOCKED)
                 }
-            })
-        }
+            }),
         Command::Convert {
             input,
             output,
@@ -131,7 +174,7 @@ fn main() -> ExitCode {
                 overwrite: *overwrite,
                 json: cli.json,
             };
-            convert::run(&opts, &mut out).map(|outcome| match outcome {
+            convert::run(&opts, out).map(|outcome| match outcome {
                 convert::Outcome::Converted => ExitCode::SUCCESS,
                 convert::Outcome::Blocked(why) => {
                     eprintln!("molt: cannot convert: {why}");
@@ -139,20 +182,46 @@ fn main() -> ExitCode {
                 }
             })
         }
+        Command::Dossier {
+            input,
+            output,
+            app_dir,
+            overwrite,
+        } => dossier::run(input, app_dir.as_deref(), output, *overwrite, cli.json, out)
+            .map(|()| ExitCode::SUCCESS),
+        Command::Bundle {
+            dir,
+            exec,
+            name,
+            version,
+            comment,
+            icon,
+            console,
+            output,
+            overwrite,
+        } => bundle::run(
+            &bundle::Options {
+                dir,
+                exec,
+                name,
+                version: version.as_deref(),
+                comment: comment.as_deref(),
+                icon: icon.as_deref(),
+                console: *console,
+                output,
+                overwrite: *overwrite,
+                json: cli.json,
+            },
+            out,
+        )
+        .map(|()| ExitCode::SUCCESS),
         Command::Package {
             bundle,
             format,
             output,
             build,
-        } => package::run(
-            bundle,
-            *format,
-            output.as_deref(),
-            *build,
-            cli.json,
-            &mut out,
-        )
-        .map(|()| ExitCode::SUCCESS),
+        } => package::run(bundle, *format, output.as_deref(), *build, cli.json, out)
+            .map(|()| ExitCode::SUCCESS),
         Command::Verify {
             bundle,
             timeout,
@@ -170,15 +239,24 @@ fn main() -> ExitCode {
                 args,
                 json: cli.json,
             };
-            verify::run(&opts, &mut out).map(|ok| {
-                if ok {
-                    ExitCode::SUCCESS
-                } else {
-                    ExitCode::from(verify::EXIT_FAILED)
-                }
-            })
+            verify::run(&opts, out).map(exit_for_verify)
         }),
-    };
+    }
+}
+
+fn exit_for_verify(ok: bool) -> ExitCode {
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(verify::EXIT_FAILED)
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+    let result = dispatch(&cli, &mut out);
     let _ = out.flush();
     match result {
         Ok(code) => code,

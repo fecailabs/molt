@@ -43,8 +43,15 @@ impl AppMeta {
         let name = get("ProductName")
             .or_else(|| get("FileDescription"))
             .unwrap_or_else(|| stem.clone());
+        // Names in other scripts have no ASCII slug; the original file name
+        // in the version resource usually does.
+        let file_stem_of = |key: &str| {
+            get(key).map(|f| f.rsplit_once('.').map_or(f.clone(), |(s, _)| s.to_owned()))
+        };
         let id = slug(&name)
             .or_else(|| slug(&stem))
+            .or_else(|| file_stem_of("OriginalFilename").and_then(|s| slug(&s)))
+            .or_else(|| file_stem_of("InternalName").and_then(|s| slug(&s)))
             .unwrap_or_else(|| "app".to_owned());
         Self {
             id,

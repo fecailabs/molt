@@ -5,6 +5,7 @@
 //! publisher signs off in the same release, and are cached under
 //! `$XDG_CACHE_HOME/molt/downloads` so a runtime is fetched once.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -42,11 +43,10 @@ pub fn sha256_file(path: &Path) -> Result<String> {
         }
         hasher.update(buf.get(..n).unwrap_or_default());
     }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect())
+    Ok(hasher.finalize().iter().fold(String::new(), |mut acc, b| {
+        let _ = write!(acc, "{b:02x}");
+        acc
+    }))
 }
 
 /// Downloads `url` to `dest` with `curl`, HTTPS only.
@@ -56,7 +56,9 @@ pub fn sha256_file(path: &Path) -> Result<String> {
 /// Returns an error if `curl` is missing or the transfer fails.
 pub fn download(url: &str, dest: &Path) -> Result<()> {
     if !url.starts_with("https://") {
-        return Err(Error::Unsupported(format!("refusing a non-HTTPS download: {url}")));
+        return Err(Error::Unsupported(format!(
+            "refusing a non-HTTPS download: {url}"
+        )));
     }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
@@ -79,10 +81,7 @@ pub fn download(url: &str, dest: &Path) -> Result<()> {
         let _ = fs::remove_file(&partial);
         return Err(Error::Tool {
             tool: "curl",
-            message: format!(
-                "{url}: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ),
+            message: format!("{url}: {}", String::from_utf8_lossy(&out.stderr).trim()),
         });
     }
     fs::rename(&partial, dest)?;
@@ -115,9 +114,8 @@ pub fn fetch_verified(base: &str, file: &str, sums: &str, cache_key: &str) -> Re
         download(&format!("{base}{sums}"), &sums_path)?;
     }
     let list = fs::read_to_string(&sums_path)?;
-    let expected = checksum_for(&list, file).ok_or_else(|| {
-        Error::Malformed(format!("{sums} does not list {file}"))
-    })?;
+    let expected = checksum_for(&list, file)
+        .ok_or_else(|| Error::Malformed(format!("{sums} does not list {file}")))?;
     let path = dir.join(file);
     if path.is_file() && sha256_file(&path)? == expected {
         return Ok(path);

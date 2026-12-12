@@ -18,6 +18,7 @@ molt-pe.workspace = true
 molt-detect.workspace = true
 molt-strategy.workspace = true
 molt-pack.workspace = true
+molt-recover.workspace = true
 png.workspace = true
 anyhow.workspace = true
 clap.workspace = true

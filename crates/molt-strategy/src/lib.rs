@@ -7,14 +7,15 @@
 //! [`plan`] ranks all applicable strategies from most to least native.
 
 pub mod dotnet;
-mod engine;
+pub mod engine;
 mod env;
-mod installer;
+pub mod fetch;
+pub mod installer;
 pub mod java;
 mod launch;
 pub mod payload;
 pub mod python;
-mod web;
+pub mod web;
 mod wine;
 pub mod zip;
 

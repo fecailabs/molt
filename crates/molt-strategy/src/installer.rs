@@ -118,13 +118,17 @@ impl Strategy for Installer {
     }
 }
 
-fn unpack_and_convert(
-    subject: &Subject<'_>,
-    variant: &str,
-    work: &Path,
-    dest: &Path,
-) -> Result<(Launch, PayloadInfo)> {
-    let root = unpack(subject, variant, work)?;
+/// Unpacks an installer into `work` without running it. Returns the folder
+/// that holds the installed files and the main program inside it.
+///
+/// # Errors
+///
+/// Returns an error if the input is not a supported installer, the unpack
+/// tool fails, or no program executable is found.
+pub fn unpack_installed(subject: &Subject<'_>, work: &Path) -> Result<(PathBuf, PathBuf)> {
+    let d = detection(subject).ok_or_else(|| Error::Unsupported("not an installer".into()))?;
+    tool(d.variant).map_err(Error::Unsupported)?;
+    let root = unpack(subject, d.variant, work)?;
     let product = subject
         .image
         .version_info()
@@ -132,6 +136,17 @@ fn unpack_and_convert(
         .flatten()
         .and_then(|v| v.get("ProductName").map(str::to_owned));
     let main = main_program(&root, product.as_deref())?;
+    Ok((root, main))
+}
+
+fn unpack_and_convert(
+    subject: &Subject<'_>,
+    variant: &str,
+    work: &Path,
+    dest: &Path,
+) -> Result<(Launch, PayloadInfo)> {
+    let _ = variant;
+    let (root, main) = unpack_installed(subject, work)?;
     let data = fs::read(&main)?;
     let image =
         Image::parse(&data).map_err(|e| Error::Malformed(format!("{}: {e}", main.display())))?;

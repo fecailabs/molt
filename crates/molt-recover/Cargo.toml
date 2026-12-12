@@ -1,0 +1,25 @@
+[package]
+name = "molt-recover"
+description = "Reconstruction dossiers: recovered sources, UI resources and API maps for rewriting Windows programs for Linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+molt-pe.workspace = true
+molt-detect.workspace = true
+molt-strategy.workspace = true
+molt-pack.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+molt-testkit.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
