@@ -69,7 +69,7 @@ fn runtime(meta: &BundleMeta) -> Runtime {
             r.base = Some(("org.winehq.Wine", format!("stable-{RUNTIME_VERSION}")));
             r.env.push("--allow=multiarch".into());
             if d.get("proton").and_then(Value::as_bool) == Some(true) {
-                r.notes.push("Proton (umu-run) is not available in the sandbox; the launcher falls back to the Wine base app when umu-run is missing".into());
+                r.notes.push("Proton (umu-run) is not available in the sandbox; convert on a machine without umu-run to get a plain Wine bundle for Flatpak".into());
             }
         }
         "java" => {
