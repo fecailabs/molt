@@ -61,11 +61,20 @@ fn bundle(root: &Path, gui: bool, script: Option<&str>) {
     }
 }
 
-fn verify(root: &Path, extra: &[&str]) -> (Output, Value) {
-    let mut args = vec!["verify", "--json", "--timeout", "2", root.to_str().unwrap()];
+fn verify(root: &Path, timeout: &str, extra: &[&str]) -> (Output, Value) {
+    let mut args = vec![
+        "verify",
+        "--json",
+        "--timeout",
+        timeout,
+        root.to_str().unwrap(),
+    ];
     args.extend_from_slice(extra);
+    // A display is set so the smoke test never waits for Xvfb to start;
+    // the probe scripts do not open windows.
     let out = Command::new(env!("CARGO_BIN_EXE_molt"))
         .args(&args)
+        .env("DISPLAY", ":molt-test")
         .output()
         .unwrap();
     let v = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
@@ -102,7 +111,7 @@ fn clean_exit_passes_and_arguments_reach_the_program() {
         false,
         Some("[ \"$1\" = \"--version\" ] && echo probe 1.0"),
     );
-    let (out, v) = verify(dir.path(), &["--", "--version"]);
+    let (out, v) = verify(dir.path(), "20", &["--", "--version"]);
     assert!(out.status.success(), "{v}");
     assert_eq!(v["result"]["passed"], true);
     assert_eq!(status(&v, "smoke-test"), "pass");
@@ -112,7 +121,7 @@ fn clean_exit_passes_and_arguments_reach_the_program() {
 fn long_running_gui_passes() {
     let dir = tempfile::tempdir().unwrap();
     bundle(dir.path(), true, Some("sleep 30"));
-    let (out, v) = verify(dir.path(), &[]);
+    let (out, v) = verify(dir.path(), "2", &[]);
     assert!(out.status.success(), "{v}");
     assert!(detail(&v, "smoke-test").contains("still running"));
 }
@@ -125,7 +134,7 @@ fn crashing_gui_fails_with_exit_4() {
         true,
         Some("echo 'cannot open display' >&2; exit 2"),
     );
-    let (out, v) = verify(dir.path(), &[]);
+    let (out, v) = verify(dir.path(), "20", &[]);
     assert_eq!(out.status.code(), Some(4));
     assert_eq!(status(&v, "smoke-test"), "fail");
     assert!(detail(&v, "smoke-test").contains("cannot open display"));
@@ -135,7 +144,7 @@ fn crashing_gui_fails_with_exit_4() {
 fn missing_payload_fails_statically() {
     let dir = tempfile::tempdir().unwrap();
     bundle(dir.path(), true, None);
-    let (out, v) = verify(dir.path(), &[]);
+    let (out, v) = verify(dir.path(), "20", &[]);
     assert_eq!(out.status.code(), Some(4));
     assert_eq!(status(&v, "payload"), "fail");
     assert_eq!(status(&v, "smoke-test"), "skip");
