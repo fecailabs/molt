@@ -173,3 +173,64 @@ fn seven_zip_sfx_with_real_7z() {
     assert_eq!(info.nested.as_deref(), Some("wine"));
     assert!(dest.join("Editor.exe").is_file());
 }
+
+#[test]
+fn electron_builder_package_is_unpacked() {
+    if Command::new("7z").arg("i").output().is_err() {
+        eprintln!("7z not available; skipping");
+        return;
+    }
+    // electron-builder: the NSIS payload holds $PLUGINSDIR/app-64.7z, which
+    // holds the application.
+    let src = tempfile::tempdir().unwrap();
+    let app = src.path().join("app");
+    fs::create_dir_all(app.join("resources")).unwrap();
+    fs::write(app.join("Chat.exe"), app_exe()).unwrap();
+    fs::write(app.join("resources/app.asar"), b"asar").unwrap();
+    let inner = src.path().join("app-64.7z");
+    assert!(
+        Command::new("7z")
+            .args(["a", "-bd", "-y"])
+            .arg(&inner)
+            .arg(app.join("Chat.exe"))
+            .arg(app.join("resources"))
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let outer_dir = src.path().join("outer");
+    fs::create_dir_all(outer_dir.join("$PLUGINSDIR")).unwrap();
+    fs::copy(&inner, outer_dir.join("$PLUGINSDIR/app-64.7z")).unwrap();
+    fs::write(outer_dir.join("$PLUGINSDIR/System.dll"), b"MZ").unwrap();
+    let outer = src.path().join("outer.7z");
+    assert!(
+        Command::new("7z")
+            .args(["a", "-bd", "-y"])
+            .arg(&outer)
+            .arg(outer_dir.join("$PLUGINSDIR"))
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let data = PeBuilder::new()
+        .version_string("ProductName", "Chat")
+        .overlay(&fs::read(&outer).unwrap())
+        .build();
+    let exe = src.path().join("Chat-Setup.exe");
+    fs::write(&exe, &data).unwrap();
+
+    let env = Environment::with_tools(&["7z", "wine"]);
+    let out = tempfile::tempdir().unwrap();
+    let dest = out.path().join("payload");
+    let (launch, info) = subject(&data, &exe, &env, |s| Installer.prepare(s, &dest).unwrap());
+    assert_eq!(launch.program, "Chat.exe");
+    assert!(dest.join("resources/app.asar").is_file(), "{}", info.reason);
+}
+
+fn app_exe() -> Vec<u8> {
+    PeBuilder::new()
+        .version_string("ProductName", "Chat")
+        .build()
+}

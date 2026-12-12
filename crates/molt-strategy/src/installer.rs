@@ -192,16 +192,20 @@ fn unpack(subject: &Subject<'_>, variant: &str, work: &Path) -> Result<PathBuf> 
             })
         }
         "nsis" | "7z-sfx" | "rar-sfx" => {
-            let mut out = std::ffi::OsString::from("-o");
-            out.push(work);
-            run(
-                "7z",
-                Command::new("7z")
-                    .args(["x", "-y", "-bd"])
-                    .arg(out)
-                    .arg("--")
-                    .arg(subject.path),
-            )?;
+            seven_zip(subject.path, work)?;
+            // electron-builder installers keep the whole application in a
+            // nested archive next to the NSIS plugins.
+            let plugins = work.join("$PLUGINSDIR");
+            if let Some(package) = ELECTRON_BUILDER_PACKAGES
+                .iter()
+                .map(|name| plugins.join(name))
+                .find(|p| p.is_file())
+            {
+                let app = work.join(".app");
+                seven_zip(&package, &app)?;
+                let _ = fs::remove_dir_all(&plugins);
+                return Ok(app);
+            }
             for junk in ["$PLUGINSDIR", "$TEMP"] {
                 let _ = fs::remove_dir_all(work.join(junk));
             }
@@ -220,6 +224,23 @@ fn unpack(subject: &Subject<'_>, variant: &str, work: &Path) -> Result<PathBuf> 
             "{other} installers are not handled"
         ))),
     }
+}
+
+/// Packages inside electron-builder NSIS installers, preferred first.
+const ELECTRON_BUILDER_PACKAGES: &[&str] = &["app-64.7z", "app-arm64.7z", "app-32.7z", "app.7z"];
+
+/// Extracts `archive` into `dest` with 7-Zip.
+fn seven_zip(archive: &Path, dest: &Path) -> Result<()> {
+    let mut out = std::ffi::OsString::from("-o");
+    out.push(dest);
+    run(
+        "7z",
+        Command::new("7z")
+            .args(["x", "-y", "-bd"])
+            .arg(out)
+            .arg("--")
+            .arg(archive),
+    )
 }
 
 fn run(tool: &'static str, cmd: &mut Command) -> Result<()> {
