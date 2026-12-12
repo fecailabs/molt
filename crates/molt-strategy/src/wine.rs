@@ -50,6 +50,9 @@ impl Wine {
         if subject.analysis.toolchains.iter().any(|t| t.name == "vb6") {
             verbs.insert("vb6run");
         }
+        if let Some(v) = dotnet_verb(subject) {
+            verbs.insert(v);
+        }
         WineConfig {
             arch: "win64",
             proton,
@@ -60,6 +63,41 @@ impl Wine {
             // the bundled program into the user's desktop.
             dll_overrides: vec!["winemenubuilder.exe=d".to_owned()],
         }
+    }
+}
+
+/// The Windows .NET runtime a managed program needs inside the prefix.
+///
+/// Wine ships Wine Mono, which covers most .NET Framework programs; WPF and
+/// mixed-mode assemblies need the real framework. .NET (Core) programs that
+/// are not self-contained need the matching Windows runtime.
+fn dotnet_verb(subject: &Subject<'_>) -> Option<&'static str> {
+    let d = subject
+        .analysis
+        .detections
+        .iter()
+        .find(|d| d.family == Family::DotNet)?;
+    if d.variant == "assembly" {
+        let get = |k: &str| d.details.get(k).map_or("", String::as_str);
+        let needs_framework =
+            get("target") != "core" && (get("ui") == "wpf" || get("mixed_mode") == "true");
+        return needs_framework.then_some("dotnet48");
+    }
+    let config = crate::dotnet::runtime_config(subject)?;
+    if config.self_contained {
+        return None;
+    }
+    let desktop = config.needs_windows_desktop();
+    match (config.runtime_major()?.as_str(), desktop) {
+        ("6", false) => Some("dotnet6"),
+        ("6", true) => Some("dotnetdesktop6"),
+        ("7", false) => Some("dotnet7"),
+        ("7", true) => Some("dotnetdesktop7"),
+        ("8", false) => Some("dotnet8"),
+        ("8", true) => Some("dotnetdesktop8"),
+        ("9", false) => Some("dotnet9"),
+        ("9", true) => Some("dotnetdesktop9"),
+        _ => None,
     }
 }
 

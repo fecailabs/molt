@@ -273,3 +273,28 @@ fn single_file_with_native_windows_library_is_declined() {
     assert_eq!(p.chosen().unwrap().strategy, "wine");
     assert!(p.rejected[0].reason.contains("e_sqlite3.dll"));
 }
+
+#[test]
+fn wine_fallback_installs_the_windows_runtime() {
+    use molt_strategy::Wine;
+
+    let wpf = framework_assembly("PresentationFramework", 1);
+    let cfg = subject(&wpf, Path::new("x.exe"), None, Wine::config);
+    assert_eq!(cfg.verbs, vec!["dotnet48"]);
+
+    let winforms = framework_assembly("System.Windows.Forms", 1);
+    let cfg = subject(&winforms, Path::new("x.exe"), None, Wine::config);
+    assert_eq!(cfg.verbs, Vec::<&str>::new());
+
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("Ui.exe");
+    let data = apphost();
+    fs::write(&exe, &data).unwrap();
+    fs::write(
+        dir.path().join("Ui.runtimeconfig.json"),
+        r#"{"runtimeOptions":{"frameworks":[{"name":"Microsoft.NETCore.App","version":"8.0.0"},{"name":"Microsoft.WindowsDesktop.App","version":"8.0.0"}]}}"#,
+    )
+    .unwrap();
+    let cfg = subject(&data, &exe, None, Wine::config);
+    assert_eq!(cfg.verbs, vec!["dotnetdesktop8"]);
+}
