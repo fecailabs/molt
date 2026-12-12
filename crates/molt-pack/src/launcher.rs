@@ -76,12 +76,14 @@ pub fn render(app: &AppMeta, launch: &Launch, source_sha256: &str) -> String {
             let _ = writeln!(s, "exec \"$electron\" {program}{args} \"$@\"");
         }
         Runner::Python { version } => {
-            if let Some(v) = version {
-                let _ = writeln!(s, "# Frozen with Python {}.", one_line(v));
-            }
+            // Bytecode only runs on the interpreter version that produced it.
+            let python = version
+                .as_deref()
+                .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_digit() || c == '.'))
+                .map_or_else(|| "python3".to_owned(), |v| format!("python{v}"));
             let _ = writeln!(
                 s,
-                "exec \"${{MOLT_PYTHON:-python3}}\" {program}{args} \"$@\""
+                "exec \"${{MOLT_PYTHON:-{python}}}\" {program}{args} \"$@\""
             );
         }
         Runner::Java => {

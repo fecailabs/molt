@@ -779,3 +779,69 @@ pub fn zip(entries: &[(&str, &[u8], bool, u32)]) -> Vec<u8> {
     out.extend_from_slice(&0_u16.to_le_bytes());
     out
 }
+
+fn zlib(data: &[u8]) -> Vec<u8> {
+    miniz_oxide::deflate::compress_to_vec_zlib(data, 6)
+}
+
+/// Builds a PyInstaller 6 PYZ archive: `(module, kind, marshalled code)`,
+/// kind 0 = module, 1 = package.
+pub fn pyinstaller_pyz(modules: &[(&str, u8, &[u8])], magic: [u8; 4]) -> Vec<u8> {
+    let mut out = b"PYZ\0".to_vec();
+    out.extend_from_slice(&magic);
+    out.extend_from_slice(&[0; 4]);
+    let mut toc = vec![b'{'];
+    for (name, kind, code) in modules {
+        let offset = out.len() as i32;
+        let stored = zlib(code);
+        out.extend_from_slice(&stored);
+        toc.push(b'z');
+        toc.push(name.len() as u8);
+        toc.extend_from_slice(name.as_bytes());
+        toc.extend_from_slice(&[b')', 3, b'i', *kind, 0, 0, 0, b'i']);
+        toc.extend_from_slice(&offset.to_le_bytes());
+        toc.push(b'i');
+        toc.extend_from_slice(&(stored.len() as i32).to_le_bytes());
+    }
+    toc.push(b'0');
+    let toc_at = out.len() as u32;
+    out[8..12].copy_from_slice(&toc_at.to_be_bytes());
+    out.extend_from_slice(&toc);
+    out
+}
+
+/// Builds a PyInstaller CArchive with its cookie: `(name, typecode, data,
+/// compress)`.
+pub fn pyinstaller_carchive(entries: &[(&str, u8, &[u8], bool)], pyver: u32) -> Vec<u8> {
+    let mut pkg = Vec::new();
+    let mut toc = Vec::new();
+    for (name, kind, data, compress) in entries {
+        let offset = pkg.len() as u32;
+        let stored = if *compress { zlib(data) } else { data.to_vec() };
+        pkg.extend_from_slice(&stored);
+        let mut name_bytes = name.as_bytes().to_vec();
+        name_bytes.push(0);
+        while (18 + name_bytes.len()) % 16 != 0 {
+            name_bytes.push(0);
+        }
+        toc.extend_from_slice(&((18 + name_bytes.len()) as u32).to_be_bytes());
+        toc.extend_from_slice(&offset.to_be_bytes());
+        toc.extend_from_slice(&(stored.len() as u32).to_be_bytes());
+        toc.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        toc.push(u8::from(*compress));
+        toc.push(*kind);
+        toc.extend_from_slice(&name_bytes);
+    }
+    let toc_offset = pkg.len() as u32;
+    pkg.extend_from_slice(&toc);
+    let total = pkg.len() + 88;
+    pkg.extend_from_slice(b"MEI\x0c\x0b\x0a\x0b\x0e");
+    pkg.extend_from_slice(&(total as u32).to_be_bytes());
+    pkg.extend_from_slice(&toc_offset.to_be_bytes());
+    pkg.extend_from_slice(&(toc.len() as u32).to_be_bytes());
+    pkg.extend_from_slice(&pyver.to_be_bytes());
+    let mut lib = b"python311.dll".to_vec();
+    lib.resize(64, 0);
+    pkg.extend_from_slice(&lib);
+    pkg
+}
